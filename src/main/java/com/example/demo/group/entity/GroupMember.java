@@ -1,0 +1,70 @@
+package com.example.demo.group.entity;
+
+import com.example.demo.member.entity.Member;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+
+/**
+ * 그룹 멤버 (인원 수 = COUNT).
+ */
+@Getter
+@Entity
+@Table(
+        name = "group_member",
+        uniqueConstraints = @UniqueConstraint(name = "uk_group_member", columnNames = {"group_id", "member_id"})
+)
+@EntityListeners(AuditingEntityListener.class)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class GroupMember {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "group_id", nullable = false)
+    private GroupRoom group;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_id", nullable = false)
+    private Member member;
+
+    /** 안 읽은 수(1, 99+) 계산용 */
+    @Column(name = "last_read_message_id")
+    private Long lastReadMessageId;
+
+    @CreatedDate
+    @Column(name = "joined_at", updatable = false)
+    private LocalDateTime joinedAt;
+
+    private GroupMember(GroupRoom group, Member member) {
+        this.group = group;
+        this.member = member;
+    }
+
+    public static GroupMember create(GroupRoom group, Member member) {
+        return new GroupMember(group, member);
+    }
+
+    /** 읽음 위치는 앞으로만 이동한다 (늦게 도착한 요청이 되돌리지 않게). */
+    public void read(Long messageId) {
+        if (lastReadMessageId == null || messageId > lastReadMessageId) {
+            this.lastReadMessageId = messageId;
+        }
+    }
+}
