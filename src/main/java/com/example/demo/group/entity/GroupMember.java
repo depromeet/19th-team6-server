@@ -48,6 +48,10 @@ public class GroupMember {
     @Column(name = "last_read_message_id")
     private Long lastReadMessageId;
 
+    /** 채팅방 설정의 알림 받기 */
+    @Column(name = "notification_enabled", nullable = false)
+    private boolean notificationEnabled = true;
+
     @CreatedDate
     @Column(name = "joined_at", updatable = false)
     private LocalDateTime joinedAt;
@@ -59,6 +63,10 @@ public class GroupMember {
 
     public static GroupMember create(GroupRoom group, Member member) {
         return new GroupMember(group, member);
+    }
+
+    public void changeNotification(boolean enabled) {
+        this.notificationEnabled = enabled;
     }
 
     /** 읽음 위치는 앞으로만 이동한다 (늦게 도착한 요청이 되돌리지 않게). */
