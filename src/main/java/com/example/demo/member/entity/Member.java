@@ -40,10 +40,6 @@ public class Member extends BaseTimeEntity {
     @Column(name = "profile_image_url", length = 500)
     private String profileImageUrl;
 
-    /** 현재 하루 목표 */
-    @Column(name = "daily_goal", nullable = false)
-    private int dailyGoal = 0;
-
     private Member(Provider provider, String providerId, String nickname, String profileImageUrl) {
         this.provider = provider;
         this.providerId = providerId;
@@ -58,12 +54,5 @@ public class Member extends BaseTimeEntity {
     public void updateProfile(String nickname, String profileImageUrl) {
         this.nickname = nickname;
         this.profileImageUrl = profileImageUrl;
-    }
-
-    public void changeDailyGoal(int dailyGoal) {
-        if (dailyGoal < 0) {
-            throw new IllegalArgumentException("하루 목표는 0 이상이어야 합니다.");
-        }
-        this.dailyGoal = dailyGoal;
     }
 }
