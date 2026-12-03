@@ -1,0 +1,24 @@
+language: "ko-KR"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - develop
+  path_instructions:
+    - path: "src/main/java/**"
+      instructions: |
+        Spring Boot + JPA 프로젝트입니다. 아래를 중점적으로 봐 주세요.
+        - 엔티티에 setter 없이 의미 있는 메서드로만 상태 변경하는지
+        - 연관관계 LAZY, N+1 가능성
+        - 트랜잭션 범위(조회는 readOnly, 외부 호출은 트랜잭션 밖)
+        - 투표·합계 등 동시성 문제(lost update)
+        - 권한 체크 누락(IDOR), 민감 정보 로그 노출, 하드코딩된 키
+
+chat:
+  auto_reply: true
