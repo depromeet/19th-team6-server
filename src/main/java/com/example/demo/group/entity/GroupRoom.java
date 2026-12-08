@@ -7,6 +7,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,7 +17,10 @@ import lombok.NoArgsConstructor;
  */
 @Getter
 @Entity
-@Table(name = "group_room")
+@Table(
+        name = "group_room",
+        uniqueConstraints = @UniqueConstraint(name = "uk_group_invite_code", columnNames = "invite_code")
+)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class GroupRoom extends BaseCreatedTimeEntity {
 
@@ -32,13 +36,21 @@ public class GroupRoom extends BaseCreatedTimeEntity {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
-    private GroupRoom(String name, String imageUrl) {
+    /**
+     * 방 초대코드 (SAVE4821). 추측하기 어려운 값을 서비스에서 생성하고,
+     * 유니크 제약 위반 시 다시 생성한다.
+     */
+    @Column(name = "invite_code", nullable = false, length = 20)
+    private String inviteCode;
+
+    private GroupRoom(String name, String imageUrl, String inviteCode) {
         this.name = name;
         this.imageUrl = imageUrl;
+        this.inviteCode = inviteCode;
     }
 
-    public static GroupRoom create(String name, String imageUrl) {
-        return new GroupRoom(name, imageUrl);
+    public static GroupRoom create(String name, String imageUrl, String inviteCode) {
+        return new GroupRoom(name, imageUrl, inviteCode);
     }
 
     public void update(String name, String imageUrl) {
