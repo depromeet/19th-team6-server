@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: demo
+  config:
+    # 로컬 실행 시 프로젝트 루트의 .env 를 읽어 환경변수처럼 사용 (없으면 무시)
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: ${DDL_AUTO:update}
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+jwt:
+  # 절대 하드코딩하지 않고 환경변수로만 주입 (HS256 → 최소 32바이트 이상)
+  secret: ${JWT_SECRET}
+  access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:30d}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

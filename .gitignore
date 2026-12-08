@@ -54,6 +54,7 @@ logs/
 # jwt, aws, mail 등 민감 정보가 담긴 설정 파일은 커밋하지 않습니다.
 .env
 .env.*
+!.env.example
 src/main/resources/application-*.yml
 src/main/resources/application-*.yaml
 !src/main/resources/application-*.example.yml

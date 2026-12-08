@@ -1,0 +1,22 @@
+# 로컬 개발용 MySQL 8 (비밀번호 등은 .env 에서 주입)
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: team6-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - team6-mysql-data:/var/lib/mysql
+
+volumes:
+  team6-mysql-data:

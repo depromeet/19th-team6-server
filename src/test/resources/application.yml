@@ -1,0 +1,16 @@
+# 테스트 전용 설정 (H2 인메모리, MySQL 호환 모드)
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+jwt:
+  # 테스트 전용 더미 키 (운영/로컬 키 아님)
+  secret: test-only-jwt-secret-key-for-unit-tests-0123456789
+  access-token-expiration: 30d
