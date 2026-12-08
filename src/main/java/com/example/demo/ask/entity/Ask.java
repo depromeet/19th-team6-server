@@ -15,6 +15,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -22,8 +23,9 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
- * 살까말까.
- * buyCount / notBuyCount 는 투표 수 캐시로, 동시성 때문에 엔티티에서 +1 하지 않고 Repository 조건부 UPDATE 로 갱신한다.
+ * 살까말까. type 에 따라 "살까 말까"(사 / 사지마) 또는 "뭐 살까"(AskOption 중 선택).
+ * 투표 수 캐시(voteCount, buyCount, notBuyCount, AskOption.voteCount)는 동시성 때문에 엔티티에서 +1 하지 않고
+ * Repository 조건부 UPDATE 로 갱신한다. voteCount 는 두 유형 공통 전체 투표 수로, 첫 투표 / 투표 취소 때만 바뀐다.
  */
 @Getter
 @Entity
@@ -43,14 +45,23 @@ public class Ask extends BaseCreatedTimeEntity {
     @JoinColumn(name = "author_id", nullable = false)
     private Member author;
 
-    @Column(nullable = false, length = 50)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 15)
+    private AskType type;
+
+    @Column(nullable = false, length = 30)
     private String title;
 
+    /** 이유 */
     @Column(length = 200)
     private String content;
 
     @Column(nullable = false)
     private int price;
+
+    /** 상품 링크 (선택) */
+    @Column(length = 500)
+    private String link;
 
     @Column(name = "image_url", length = 500)
     private String imageUrl;
@@ -63,18 +74,27 @@ public class Ask extends BaseCreatedTimeEntity {
     @Column(nullable = false, length = 10)
     private AskStatus status = AskStatus.OPEN;
 
-    /** 사 투표 수 (캐시) */
+    /** 전체 투표 수 (캐시, 두 유형 공통) */
+    @Column(name = "vote_count", nullable = false)
+    private int voteCount = 0;
+
+    /** 사 투표 수 (캐시, BUY_OR_NOT) */
     @Column(name = "buy_count", nullable = false)
     private int buyCount = 0;
 
-    /** 사지마 투표 수 (캐시) */
+    /** 사지마 투표 수 (캐시, BUY_OR_NOT) */
     @Column(name = "not_buy_count", nullable = false)
     private int notBuyCount = 0;
 
-    /** 마감 결정: 살래요 / 안살래요 */
+    /** 마감 결정: 샀어요 / 안 샀어요 */
     @Enumerated(EnumType.STRING)
     @Column(length = 10)
     private AskDecision decision;
+
+    /** CHOICE 에서 BUY 로 마감했을 때 산 선택지 ("A 화이트 샀어요") */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "purchased_option_id")
+    private AskOption purchasedOption;
 
     /** 멤버들에게 한마디 */
     @Column(name = "closing_message", length = 100)
@@ -88,30 +108,66 @@ public class Ask extends BaseCreatedTimeEntity {
     private LocalDateTime deletedAt;
 
     @Builder
-    private Ask(Member author, String title, String content, int price, String imageUrl, LocalDateTime deadlineAt) {
-        if (price < 0) {
-            throw new IllegalArgumentException("가격은 0 이상이어야 합니다.");
-        }
+    private Ask(Member author, AskType type, String title, String content, int price, String link, String imageUrl,
+                LocalDateTime deadlineAt) {
+        validatePrice(price);
         this.author = author;
+        this.type = Objects.requireNonNull(type, "살까말까 유형은 필수입니다.");
         this.title = title;
         this.content = content;
         this.price = price;
+        this.link = link;
         this.imageUrl = imageUrl;
         this.deadlineAt = deadlineAt;
     }
 
-    public void close(AskDecision decision, String closingMessage) {
+    /** 제목 · 이유는 투표가 시작돼도 바꿀 수 있다. */
+    public void updateText(String title, String content) {
+        this.title = title;
+        this.content = content;
+    }
+
+    /** 가격 · 링크 · 이미지는 투표 전에만 바꿀 수 있다. (선택지는 AskOption.update) */
+    public void updateDetail(int price, String link, String imageUrl) {
+        validateDetailEditable();
+        validatePrice(price);
+        this.price = price;
+        this.link = link;
+        this.imageUrl = imageUrl;
+    }
+
+    /** "투표가 시작돼서 제목과 이유만 바꿀 수 있어요" */
+    public void validateDetailEditable() {
+        if (hasVotes()) {
+            throw new IllegalStateException("투표가 시작돼서 제목과 이유만 바꿀 수 있어요.");
+        }
+    }
+
+    /**
+     * 마감. CHOICE + BUY 면 산 선택지가 필수, 그 외에는 선택지를 넘기지 않는다.
+     */
+    public void close(AskDecision decision, AskOption purchasedOption, String closingMessage) {
         if (isClosed()) {
             throw new IllegalStateException("이미 마감된 살까말까입니다.");
         }
+        validatePurchasedOption(decision, purchasedOption);
         this.status = AskStatus.CLOSED;
         this.decision = decision;
+        this.purchasedOption = purchasedOption;
         this.closingMessage = closingMessage;
         this.closedAt = LocalDateTime.now();
     }
 
     public void delete() {
         this.deletedAt = LocalDateTime.now();
+    }
+
+    public boolean hasVotes() {
+        return voteCount > 0;
+    }
+
+    public boolean isChoice() {
+        return type == AskType.CHOICE;
     }
 
     public boolean isClosed() {
@@ -125,5 +181,24 @@ public class Ask extends BaseCreatedTimeEntity {
 
     public boolean isAuthor(Long memberId) {
         return author.getId().equals(memberId);
+    }
+
+    private void validatePurchasedOption(AskDecision decision, AskOption option) {
+        boolean needsOption = isChoice() && decision == AskDecision.BUY;
+        if (needsOption && option == null) {
+            throw new IllegalArgumentException("어떤 선택지를 샀는지 골라 주세요.");
+        }
+        if (!needsOption && option != null) {
+            throw new IllegalArgumentException("산 선택지는 '뭐 살까' 에서 샀을 때만 저장합니다.");
+        }
+        if (option != null && !option.belongsTo(this)) {
+            throw new IllegalArgumentException("이 살까말까의 선택지가 아닙니다.");
+        }
+    }
+
+    private static void validatePrice(int price) {
+        if (price < 0) {
+            throw new IllegalArgumentException("가격은 0 이상이어야 합니다.");
+        }
     }
 }
