@@ -1,4 +1,4 @@
-package com.example.demo.group.entity;
+package com.example.demo.entity.group;
 
 public enum MessageType {
     TEXT,

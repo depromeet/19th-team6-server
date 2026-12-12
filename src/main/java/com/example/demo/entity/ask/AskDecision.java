@@ -1,4 +1,4 @@
-package com.example.demo.ask.entity;
+package com.example.demo.entity.ask;
 
 /**
  * 작성자의 마감 결정: 샀어요 / 안 샀어요.

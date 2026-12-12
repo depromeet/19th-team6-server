@@ -1,4 +1,4 @@
-package com.example.demo.ask.entity;
+package com.example.demo.entity.ask;
 
 public enum AskStatus {
     OPEN,

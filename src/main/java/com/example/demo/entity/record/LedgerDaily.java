@@ -1,6 +1,6 @@
-package com.example.demo.record.entity;
+package com.example.demo.entity.record;
 
-import com.example.demo.member.entity.Member;
+import com.example.demo.entity.member.Member;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;

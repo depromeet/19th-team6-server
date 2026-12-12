@@ -1,9 +1,9 @@
-package com.example.demo.group.entity;
+package com.example.demo.entity.group;
 
-import com.example.demo.ask.entity.Ask;
+import com.example.demo.entity.ask.Ask;
 import com.example.demo.global.entity.BaseCreatedTimeEntity;
-import com.example.demo.member.entity.Member;
-import com.example.demo.record.entity.LedgerRecord;
+import com.example.demo.entity.member.Member;
+import com.example.demo.entity.record.LedgerRecord;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

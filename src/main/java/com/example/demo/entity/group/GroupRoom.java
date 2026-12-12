@@ -1,4 +1,4 @@
-package com.example.demo.group.entity;
+package com.example.demo.entity.group;
 
 import com.example.demo.global.entity.BaseCreatedTimeEntity;
 import jakarta.persistence.Column;
