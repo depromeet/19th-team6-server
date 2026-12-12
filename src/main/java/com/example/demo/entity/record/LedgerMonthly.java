@@ -24,6 +24,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 /**
  * 가계부 화면용 월별 요약 (홈 상단 한 달 지출 / 수입 / 남은 예산, 이달 목표).
  * ledger_month 는 해당 월 1일로 저장한다. (YEAR_MONTH 는 MySQL 예약어)
+ * 사용자는 이달 목표만 입력하고, 하루 목표 · 달성 여부는 이 엔티티에서 계산한다.
  * totalExpense / totalIncome 은 LedgerDaily 와 같은 트랜잭션에서 Repository 조건부 UPDATE 로 갱신한다.
  * <pre>
  * &#64;Modifying
@@ -40,9 +41,6 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @EntityListeners(AuditingEntityListener.class)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LedgerMonthly {
-
-    /** 하루 목표는 100원 단위로 내림한다. */
-    private static final int DAILY_GOAL_UNIT = 100;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -64,10 +62,7 @@ public class LedgerMonthly {
     @Column(name = "total_income", nullable = false)
     private long totalIncome = 0L;
 
-    /**
-     * 이달 목표 (450,000). null 이면 아직 설정 안 함.
-     * 새 달의 기본값(지난달 복사 / 0)은 기획 확정 후 서비스에서 채운다.
-     */
+    /** 이달 목표 (450,000). null 이면 아직 설정 안 함. 새 달은 직전 달 목표를 복사한다 ({@link #createFollowing}). */
     @Column(name = "goal_amount")
     private Integer goalAmount;
 
@@ -75,20 +70,33 @@ public class LedgerMonthly {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    private LedgerMonthly(Member member, LocalDate ledgerMonth) {
+    private LedgerMonthly(Member member, LocalDate ledgerMonth, Integer goalAmount) {
         this.member = member;
         this.ledgerMonth = ledgerMonth;
+        this.goalAmount = goalAmount;
     }
 
+    /** 첫 달 (복사할 목표가 없을 때) */
     public static LedgerMonthly create(Member member, YearMonth yearMonth) {
-        return new LedgerMonthly(member, yearMonth.atDay(1));
+        return new LedgerMonthly(member, yearMonth.atDay(1), null);
+    }
+
+    /**
+     * 새 달. 직전에 기록이 있던 달의 목표를 그대로 가져온다 ("12월도 450,000원으로 시작해요").
+     * 중간에 비어 있는 달이 있어도 가장 최근 달(previous)의 목표를 쓴다.
+     */
+    public static LedgerMonthly createFollowing(LedgerMonthly previous, YearMonth yearMonth) {
+        if (!yearMonth.isAfter(previous.getYearMonth())) {
+            throw new IllegalArgumentException("이전 달보다 뒤의 달만 만들 수 있습니다.");
+        }
+        return new LedgerMonthly(previous.getMember(), yearMonth.atDay(1), previous.getGoalAmount());
     }
 
     public YearMonth getYearMonth() {
         return YearMonth.from(ledgerMonth);
     }
 
-    /** 이달 목표 변경 → 하루 목표가 계산값이라 그 달 모든 날짜에 바로 적용된다. */
+    /** 이달 목표 변경 → 하루 목표 · 달성 여부가 계산값이라 그 달 지난 날짜까지 바로 적용된다. */
     public void changeGoal(int goalAmount) {
         if (goalAmount < 0) {
             throw new IllegalArgumentException("목표 금액은 0 이상이어야 합니다.");
@@ -100,13 +108,33 @@ public class LedgerMonthly {
         return goalAmount != null;
     }
 
-    /** 하루 목표 = 이달 목표 ÷ 그 달 일수 (100원 단위 내림). 목표 미설정이면 null. */
+    /** 하루 목표 = 이달 목표 ÷ 그 달 일수, 1원 미만 버림 (500,000 ÷ 31 = 16,129). 목표 미설정이면 null. */
     public Integer getDailyGoal() {
         if (goalAmount == null) {
             return null;
         }
-        int perDay = goalAmount / getYearMonth().lengthOfMonth();
-        return perDay / DAILY_GOAL_UNIT * DAILY_GOAL_UNIT;
+        return goalAmount / getYearMonth().lengthOfMonth();
+    }
+
+    /**
+     * 그 날 지출이 하루 목표 이하면 달성. 목표 미설정이면 null (iOS 모델 Bool? — 목표 없음과 초과를 구분).
+     * TODO 목표와 같은 금액을 달성으로 볼지는 기획 미확인 (현재 이하 = 달성).
+     */
+    public Boolean isGoalAchieved(long dailyExpense) {
+        Integer dailyGoal = getDailyGoal();
+        if (dailyGoal == null) {
+            return null;
+        }
+        return dailyExpense <= dailyGoal;
+    }
+
+    /** 오늘 남은 금액 = 하루 목표 - 그 날 지출 (음수면 "오늘 초과한 금액"). 목표 미설정이면 null. */
+    public Long getDailyRemaining(long dailyExpense) {
+        Integer dailyGoal = getDailyGoal();
+        if (dailyGoal == null) {
+            return null;
+        }
+        return dailyGoal - dailyExpense;
     }
 
     /** 남은 예산 = 이달 목표 - 한 달 지출 (음수면 초과). 목표 미설정이면 null. */

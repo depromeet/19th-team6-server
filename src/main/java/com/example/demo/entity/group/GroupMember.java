@@ -52,6 +52,10 @@ public class GroupMember {
     @Column(name = "notification_enabled", nullable = false)
     private boolean notificationEnabled = true;
 
+    /** 채팅방 설정의 "일일소비 자동 업데이트". 끄면 이 방의 일일 소비 화면에 내 지출이 올라가지 않는다. */
+    @Column(name = "daily_share_enabled", nullable = false)
+    private boolean dailyShareEnabled = true;
+
     @CreatedDate
     @Column(name = "joined_at", updatable = false)
     private LocalDateTime joinedAt;
@@ -67,6 +71,10 @@ public class GroupMember {
 
     public void changeNotification(boolean enabled) {
         this.notificationEnabled = enabled;
+    }
+
+    public void changeDailyShare(boolean enabled) {
+        this.dailyShareEnabled = enabled;
     }
 
     /** 읽음 위치는 앞으로만 이동한다 (늦게 도착한 요청이 되돌리지 않게). */

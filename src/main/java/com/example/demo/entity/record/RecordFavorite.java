@@ -17,7 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 자주 쓰는 내역 즐겨찾기 (학식 5,500 / 편의점 3,000).
+ * 자주 쓰는 내역 즐겨찾기 (학식 5,500 / 편의점 3,000). 회원당 최대 14개 ("즐겨찾기 10/14").
  * 여러 개를 골라 한 번에 기록하는 일괄 생성은 서비스에서 LedgerRecord 를 만들어 처리한다.
  */
 @Getter
@@ -28,6 +28,8 @@ import lombok.NoArgsConstructor;
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RecordFavorite extends BaseTimeEntity {
+
+    public static final int MAX_COUNT = 14;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -42,7 +44,7 @@ public class RecordFavorite extends BaseTimeEntity {
     private Category category;
 
     /** LedgerRecord.title 과 같은 길이 */
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = LedgerRecord.MAX_TITLE_LENGTH)
     private String title;
 
     @Column(nullable = false)
@@ -59,16 +61,31 @@ public class RecordFavorite extends BaseTimeEntity {
         this.sortOrder = sortOrder;
     }
 
-    public static RecordFavorite create(Member member, Category category, String title, int amount, int sortOrder) {
-        validateAmount(amount);
+    /**
+     * @param currentCount 이 회원이 이미 가진 즐겨찾기 수 (서비스에서 COUNT 로 조회)
+     */
+    public static RecordFavorite create(Member member, Category category, String title, int amount, int sortOrder,
+                                        long currentCount) {
+        if (currentCount >= MAX_COUNT) {
+            throw new IllegalStateException("즐겨찾기는 최대 " + MAX_COUNT + "개까지 추가할 수 있어요.");
+        }
+        LedgerRecord.validateTitle(title);
+        LedgerRecord.validateAmount(amount);
         return new RecordFavorite(member, category, title, amount, sortOrder);
     }
 
     public void update(Category category, String title, int amount) {
-        validateAmount(amount);
+        LedgerRecord.validateTitle(title);
+        LedgerRecord.validateAmount(amount);
         this.category = category;
         this.title = title;
         this.amount = amount;
+    }
+
+    /** 카테고리 삭제 시 같은 타입의 '기타'로 옮긴다. */
+    public void moveCategory(Category fallback) {
+        fallback.validateReplacementOf(this.category);
+        this.category = fallback;
     }
 
     public void changeSortOrder(int sortOrder) {
@@ -77,11 +94,5 @@ public class RecordFavorite extends BaseTimeEntity {
 
     public boolean isOwner(Long memberId) {
         return member.getId().equals(memberId);
-    }
-
-    private static void validateAmount(int amount) {
-        if (amount <= 0) {
-            throw new IllegalArgumentException("금액은 0보다 커야 합니다.");
-        }
     }
 }
