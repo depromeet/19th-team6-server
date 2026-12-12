@@ -16,12 +16,15 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 그룹 채팅. type 에 따라 imageUrl(IMAGE), ask(ASK, ASK_RESULT), record(RECORD) 를 채운다.
+ * 그룹 채팅. type 에 따라 imageUrl(IMAGE), ask(ASK, ASK_RESULT) 를 채운다.
+ * RECORD(내 소비 공유)에 담긴 내역은 ChatMessageRecord 로 저장한다 (한 카드에 여러 건).
+ * replyTo 는 답장 대상 메시지 ("뭉치의 살까말까에 답장").
  */
 @Getter
 @Entity
@@ -61,24 +64,32 @@ public class ChatMessage extends BaseCreatedTimeEntity {
     @JoinColumn(name = "ask_id")
     private Ask ask;
 
-    /** type = RECORD (내 소비 공유) */
+    /** 답장 대상 메시지 (같은 방) */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "record_id")
-    private LedgerRecord record;
+    @JoinColumn(name = "reply_to_message_id")
+    private ChatMessage replyTo;
 
     private ChatMessage(GroupRoom group, Member sender, MessageType type, String content, String imageUrl, Ask ask,
-                        LedgerRecord record) {
+                        ChatMessage replyTo) {
         this.group = group;
         this.sender = sender;
         this.type = type;
         this.content = content;
         this.imageUrl = imageUrl;
         this.ask = ask;
-        this.record = record;
+        this.replyTo = replyTo;
     }
 
     public static ChatMessage text(GroupRoom group, Member sender, String content) {
         return new ChatMessage(group, sender, MessageType.TEXT, content, null, null, null);
+    }
+
+    /** 답장. 같은 방의 메시지에만 답장할 수 있다. */
+    public static ChatMessage reply(GroupRoom group, Member sender, String content, ChatMessage target) {
+        if (target == null || !target.getGroup().getId().equals(group.getId())) {
+            throw new IllegalArgumentException("같은 채팅방의 메시지에만 답장할 수 있습니다.");
+        }
+        return new ChatMessage(group, sender, MessageType.TEXT, content, null, null, target);
     }
 
     public static ChatMessage image(GroupRoom group, Member sender, String imageUrl) {
@@ -97,7 +108,18 @@ public class ChatMessage extends BaseCreatedTimeEntity {
         return new ChatMessage(group, ask.getAuthor(), MessageType.ASK_RESULT, ask.getTitle(), null, ask, null);
     }
 
-    public static ChatMessage shareRecord(GroupRoom group, Member sender, LedgerRecord record) {
-        return new ChatMessage(group, sender, MessageType.RECORD, record.getTitle(), null, null, record);
+    /**
+     * 내 소비 공유 카드. 메시지를 저장한 뒤 내역마다 ChatMessageRecord.create(message, record) 를 저장한다.
+     * 미리보기는 "학식 외 2건".
+     */
+    public static ChatMessage shareRecords(GroupRoom group, Member sender, List<LedgerRecord> records) {
+        if (records == null || records.isEmpty()) {
+            throw new IllegalArgumentException("공유할 내역을 골라 주세요.");
+        }
+        String preview = records.get(0).getTitle();
+        if (records.size() > 1) {
+            preview += " 외 " + (records.size() - 1) + "건";
+        }
+        return new ChatMessage(group, sender, MessageType.RECORD, preview, null, null, null);
     }
 }
