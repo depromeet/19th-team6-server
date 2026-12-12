@@ -22,7 +22,13 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
  * 가계부 화면용 일별 요약 (달력 한 달 = 최대 31행, 그룹 "일일 소비" 탭의 멤버별 오늘 지출).
- * 하루 목표는 LedgerMonthly.getDailyGoal() 로 계산한다 (날짜별로 저장하지 않음).
+ * 하루 목표와 달성 여부는 저장하지 않고 LedgerMonthly 로 계산한다.
+ * 이달 목표를 바꾸면 그 달 지난 날짜까지 모두 적용돼야 해서, 날짜별로 저장하면 목표 변경 때마다 어긋나기 때문이다.
+ * <pre>
+ * monthly.isGoalAchieved(daily.getTotalExpense())   // 달력 스탬프 (목표 없으면 null)
+ * monthly.getDailyRemaining(daily.getTotalExpense()) // 오늘 남은 금액 (음수면 초과)
+ * </pre>
+ * 행이 없는 날은 지출 0원으로 본다.
  * totalExpense / totalIncome 은 동시성 때문에 엔티티에서 더하지 않고 Repository 조건부 UPDATE 로 갱신한다.
  */
 @Getter
@@ -53,14 +59,6 @@ public class LedgerDaily {
     /** 달력 수입 (+259.6만) */
     @Column(name = "total_income", nullable = false)
     private long totalIncome = 0L;
-
-    /**
-     * 달력 체크 스탬프.
-     * TODO 월 목표를 바꾸면 그 달 모든 날짜의 하루 목표가 바뀌므로, 저장값은 목표 변경 시 어긋난다.
-     *      조회 시 totalExpense <= LedgerMonthly.getDailyGoal() 로 계산하고 이 컬럼은 제거하는 방향을 제안 (PR 참고).
-     */
-    @Column(name = "goal_achieved", nullable = false)
-    private boolean goalAchieved = true;
 
     @LastModifiedDate
     @Column(name = "updated_at")
