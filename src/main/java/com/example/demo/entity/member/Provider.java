@@ -1,4 +1,4 @@
-package com.example.demo.member.entity;
+package com.example.demo.entity.member;
 
 public enum Provider {
     KAKAO,

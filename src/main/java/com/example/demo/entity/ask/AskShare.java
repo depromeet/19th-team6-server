@@ -1,6 +1,6 @@
-package com.example.demo.ask.entity;
+package com.example.demo.entity.ask;
 
-import com.example.demo.group.entity.GroupRoom;
+import com.example.demo.entity.group.GroupRoom;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

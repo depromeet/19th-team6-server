@@ -1,4 +1,4 @@
-package com.example.demo.record.entity;
+package com.example.demo.entity.record;
 
 public enum LedgerType {
     EXPENSE,

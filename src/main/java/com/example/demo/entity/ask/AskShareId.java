@@ -1,4 +1,4 @@
-package com.example.demo.ask.entity;
+package com.example.demo.entity.ask;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;

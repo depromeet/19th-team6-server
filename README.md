@@ -154,22 +154,39 @@ iOS (SDK 로그인) ──토큰──▶ 서버
 
 ### 📦 패키지 구조
 
-도메인별로 패키지를 먼저 나누고, 그 안에서 역할별로 나눕니다.
+역할(레이어)별로 패키지를 먼저 나누고, 그 안에서 도메인별로 나눕니다.
 
 ```
 src/main/java/.../
-├── member/
-│   ├── controller/
-│   ├── service/
-│   ├── repository/
-│   ├── entity/
-│   └── dto/
-├── group/
-├── ask/
-├── record/
-└── notification/
+├── controller/
+│   ├── member/
+│   ├── group/
+│   ├── ask/
+│   └── record/
+├── service/
+│   ├── member/
+│   ├── group/
+│   ├── ask/
+│   └── record/
+├── repository/
+│   ├── member/
+│   ├── group/
+│   ├── ask/
+│   └── record/
+├── entity/
+│   ├── member/
+│   ├── group/
+│   ├── ask/
+│   └── record/
+├── dto/
+│   ├── member/
+│   ├── group/
+│   ├── ask/
+│   └── record/
+└── global/              # 도메인 공통 (BaseTimeEntity, config 등)
 ```
 
+- `global`은 특정 도메인에 속하지 않는 공통 코드(베이스 엔티티, 공통 설정 등)로 레이어 하위에 두지 않고 최상위에 유지합니다.
 - DTO와 Entity는 **별도 패키지**에서 관리합니다.
 - DTO는 **Inner Class** 방식을 사용합니다.
 

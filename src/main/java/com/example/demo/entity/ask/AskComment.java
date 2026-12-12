@@ -1,8 +1,8 @@
-package com.example.demo.ask.entity;
+package com.example.demo.entity.ask;
 
 import com.example.demo.global.entity.BaseCreatedTimeEntity;
-import com.example.demo.group.entity.GroupRoom;
-import com.example.demo.member.entity.Member;
+import com.example.demo.entity.group.GroupRoom;
+import com.example.demo.entity.member.Member;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
