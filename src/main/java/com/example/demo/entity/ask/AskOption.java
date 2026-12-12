@@ -15,7 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * "뭐 살까" 선택지 (A 화이트 / B 블랙).
+ * "뭐 살까" 선택지 (A 화이트 / B 블랙). 선택지마다 사진 · 가격 · 링크를 따로 가진다.
  * voteCount 는 투표 수 캐시로, Ask.buyCount 와 같이 Repository 조건부 UPDATE 로 갱신한다.
  */
 @Getter
@@ -44,6 +44,9 @@ public class AskOption {
     @Column(length = 500)
     private String link;
 
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
@@ -51,30 +54,32 @@ public class AskOption {
     @Column(name = "vote_count", nullable = false)
     private int voteCount = 0;
 
-    private AskOption(Ask ask, String name, int price, String link, int sortOrder) {
+    private AskOption(Ask ask, String name, int price, String link, String imageUrl, int sortOrder) {
         this.ask = ask;
         this.name = name;
         this.price = price;
         this.link = link;
+        this.imageUrl = imageUrl;
         this.sortOrder = sortOrder;
     }
 
-    public static AskOption create(Ask ask, String name, int price, String link, int sortOrder) {
+    public static AskOption create(Ask ask, String name, int price, String link, String imageUrl, int sortOrder) {
         if (!ask.isChoice()) {
             throw new IllegalArgumentException("선택지는 '뭐 살까' 에만 추가할 수 있습니다.");
         }
         ask.validateDetailEditable();
         validatePrice(price);
-        return new AskOption(ask, name, price, link, sortOrder);
+        return new AskOption(ask, name, price, link, imageUrl, sortOrder);
     }
 
     /** 투표가 시작되면 선택지는 수정할 수 없다. */
-    public void update(String name, int price, String link) {
+    public void update(String name, int price, String link, String imageUrl) {
         ask.validateDetailEditable();
         validatePrice(price);
         this.name = name;
         this.price = price;
         this.link = link;
+        this.imageUrl = imageUrl;
     }
 
     public boolean belongsTo(Ask ask) {
