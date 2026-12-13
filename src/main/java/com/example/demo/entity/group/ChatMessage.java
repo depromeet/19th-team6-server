@@ -3,7 +3,7 @@ package com.example.demo.entity.group;
 import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.global.entity.BaseCreatedTimeEntity;
 import com.example.demo.entity.member.Member;
-import com.example.demo.entity.record.LedgerRecord;
+import com.example.demo.entity.transaction.Transaction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -23,7 +23,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 그룹 채팅. type 에 따라 imageUrl(IMAGE), shouldIBuyPost(SHOULD_I_BUY, SHOULD_I_BUY_RESULT) 를 채운다.
- * RECORD(내 소비 공유)에 담긴 내역은 ChatMessageRecord 로 저장한다 (한 카드에 여러 건).
+ * TRANSACTION(내 소비 공유)에 담긴 내역은 ChatMessageTransaction 으로 저장한다 (한 카드에 여러 건).
  * replyTo 는 답장 대상 메시지 ("뭉치의 살까말까에 답장").
  */
 @Getter
@@ -111,17 +111,17 @@ public class ChatMessage extends BaseCreatedTimeEntity {
     }
 
     /**
-     * 내 소비 공유 카드. 메시지를 저장한 뒤 내역마다 ChatMessageRecord.create(message, record) 를 저장한다.
+     * 내 소비 공유 카드. 메시지를 저장한 뒤 내역마다 ChatMessageTransaction.create(message, transaction) 를 저장한다.
      * 미리보기는 "학식 외 2건".
      */
-    public static ChatMessage shareRecords(GroupRoom group, Member sender, List<LedgerRecord> records) {
-        if (records == null || records.isEmpty()) {
+    public static ChatMessage shareTransactions(GroupRoom group, Member sender, List<Transaction> transactions) {
+        if (transactions == null || transactions.isEmpty()) {
             throw new IllegalArgumentException("공유할 내역을 골라 주세요.");
         }
-        String preview = records.get(0).getTitle();
-        if (records.size() > 1) {
-            preview += " 외 " + (records.size() - 1) + "건";
+        String preview = transactions.get(0).getContent();
+        if (transactions.size() > 1) {
+            preview += " 외 " + (transactions.size() - 1) + "건";
         }
-        return new ChatMessage(group, sender, MessageType.RECORD, preview, null, null, null);
+        return new ChatMessage(group, sender, MessageType.TRANSACTION, preview, null, null, null);
     }
 }

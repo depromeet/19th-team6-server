@@ -1,4 +1,4 @@
-package com.example.demo.entity.record;
+package com.example.demo.entity.transaction;
 
 import com.example.demo.global.entity.BaseTimeEntity;
 import com.example.demo.entity.member.Member;
@@ -22,21 +22,21 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
- * 일일 내역. java.lang.Record 와 이름이 겹쳐서 클래스명만 LedgerRecord, 테이블명은 record.
- * 공유할 채팅방은 RecordShare 로 고른다 (고르지 않은 내역은 나만 본다).
+ * 일일 내역. transaction 은 MySQL 예약어라 테이블명은 transactions.
+ * 공유할 채팅방은 TransactionShare 로 고른다 (고르지 않은 내역은 나만 본다).
  */
 @Getter
 @Entity
 @Table(
-        name = "record",
-        indexes = @Index(name = "idx_record_member_date", columnList = "member_id, spent_date")
+        name = "transactions",
+        indexes = @Index(name = "idx_transaction_member_date", columnList = "member_id, date")
 )
 @SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class LedgerRecord extends BaseTimeEntity {
+public class Transaction extends BaseTimeEntity {
 
     /** 내용 최대 글자 수 ("2/20") */
-    public static final int MAX_TITLE_LENGTH = 20;
+    public static final int MAX_CONTENT_LENGTH = 20;
 
     /** "최대 99,999,999원까지 입력할 수 있어요" */
     public static final int MAX_AMOUNT = 99_999_999;
@@ -51,53 +51,54 @@ public class LedgerRecord extends BaseTimeEntity {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id", nullable = false)
-    private Category category;
+    private TransactionCategory category;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
-    private LedgerType type;
+    private TransactionType type;
 
     /** 편의점, 김밥 */
-    @Column(nullable = false, length = MAX_TITLE_LENGTH)
-    private String title;
+    @Column(nullable = false, length = MAX_CONTENT_LENGTH)
+    private String content;
 
     @Column(nullable = false)
     private int amount;
 
-    @Column(name = "spent_date", nullable = false)
-    private LocalDate spentDate;
+    @Column(name = "date", nullable = false)
+    private LocalDate date;
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    private LedgerRecord(Member member, Category category, String title, int amount, LocalDate spentDate) {
+    private Transaction(Member member, TransactionCategory category, String content, int amount, LocalDate date) {
         this.member = member;
-        this.title = title;
+        this.content = content;
         this.amount = amount;
-        this.spentDate = spentDate;
+        this.date = date;
         changeCategory(category);
     }
 
-    public static LedgerRecord create(Member member, Category category, String title, int amount, LocalDate spentDate) {
-        validateTitle(title);
+    public static Transaction create(Member member, TransactionCategory category, String content, int amount,
+                                     LocalDate date) {
+        validateContent(content);
         validateAmount(amount);
-        return new LedgerRecord(member, category, title, amount, spentDate);
+        return new Transaction(member, category, content, amount, date);
     }
 
     /**
      * 날짜가 다른 달로 바뀌면 이전 날짜/달의 요약 차감 + 새 날짜/달의 요약 가산은 서비스에서 처리한다.
      */
-    public void update(Category category, String title, int amount, LocalDate spentDate) {
-        validateTitle(title);
+    public void update(TransactionCategory category, String content, int amount, LocalDate date) {
+        validateContent(content);
         validateAmount(amount);
         changeCategory(category);
-        this.title = title;
+        this.content = content;
         this.amount = amount;
-        this.spentDate = spentDate;
+        this.date = date;
     }
 
     /** 카테고리 삭제 시 같은 타입의 '기타'로 옮긴다. 타입이 같아서 요약 금액은 바뀌지 않는다. */
-    public void moveCategory(Category fallback) {
+    public void moveCategory(TransactionCategory fallback) {
         fallback.validateReplacementOf(this.category);
         this.category = fallback;
     }
@@ -107,7 +108,7 @@ public class LedgerRecord extends BaseTimeEntity {
     }
 
     public boolean isExpense() {
-        return type == LedgerType.EXPENSE;
+        return type == TransactionType.EXPENSE;
     }
 
     public boolean isOwner(Long memberId) {
@@ -115,19 +116,19 @@ public class LedgerRecord extends BaseTimeEntity {
     }
 
     /** 내역 타입은 카테고리 타입을 따른다 (둘이 어긋나지 않게) */
-    private void changeCategory(Category category) {
+    private void changeCategory(TransactionCategory category) {
         this.category = category;
         this.type = category.getType();
     }
 
-    /** 즐겨찾기(RecordFavorite)도 같은 규칙을 쓴다. */
-    static void validateTitle(String title) {
-        if (title == null || title.isBlank()) {
+    /** 즐겨찾기(FavoriteTransaction)도 같은 규칙을 쓴다. */
+    static void validateContent(String content) {
+        if (content == null || content.isBlank()) {
             throw new IllegalArgumentException("내용을 입력해 주세요.");
         }
         // DB VARCHAR(n) 은 코드 포인트 기준으로 세므로 length() 대신 codePointCount 로 맞춘다.
-        if (title.codePointCount(0, title.length()) > MAX_TITLE_LENGTH) {
-            throw new IllegalArgumentException("내용은 최대 " + MAX_TITLE_LENGTH + "자까지 입력할 수 있어요.");
+        if (content.codePointCount(0, content.length()) > MAX_CONTENT_LENGTH) {
+            throw new IllegalArgumentException("내용은 최대 " + MAX_CONTENT_LENGTH + "자까지 입력할 수 있어요.");
         }
     }
 

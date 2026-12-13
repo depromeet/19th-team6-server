@@ -1,4 +1,4 @@
-package com.example.demo.entity.record;
+package com.example.demo.entity.group;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -14,11 +14,11 @@ import lombok.NoArgsConstructor;
 @EqualsAndHashCode
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
-public class RecordShareId implements Serializable {
+public class ChatMessageTransactionId implements Serializable {
 
-    @Column(name = "record_id")
-    private Long recordId;
+    @Column(name = "message_id")
+    private Long messageId;
 
-    @Column(name = "group_id")
-    private Long groupId;
+    @Column(name = "transaction_id")
+    private Long transactionId;
 }
