@@ -1,9 +1,9 @@
 package com.example.demo.entity.group;
 
-import com.example.demo.entity.ask.Ask;
+import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.global.entity.BaseCreatedTimeEntity;
 import com.example.demo.entity.member.Member;
-import com.example.demo.entity.record.LedgerRecord;
+import com.example.demo.entity.transaction.Transaction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -22,8 +22,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 그룹 채팅. type 에 따라 imageUrl(IMAGE), ask(ASK, ASK_RESULT) 를 채운다.
- * RECORD(내 소비 공유)에 담긴 내역은 ChatMessageRecord 로 저장한다 (한 카드에 여러 건).
+ * 그룹 채팅. type 에 따라 imageUrl(IMAGE), shouldIBuyPost(SHOULD_I_BUY, SHOULD_I_BUY_RESULT) 를 채운다.
+ * TRANSACTION(내 소비 공유)에 담긴 내역은 ChatMessageTransaction 으로 저장한다 (한 카드에 여러 건).
  * replyTo 는 답장 대상 메시지 ("뭉치의 살까말까에 답장").
  */
 @Getter
@@ -59,24 +59,24 @@ public class ChatMessage extends BaseCreatedTimeEntity {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
-    /** type = ASK, ASK_RESULT */
+    /** type = SHOULD_I_BUY, SHOULD_I_BUY_RESULT */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ask_id")
-    private Ask ask;
+    @JoinColumn(name = "should_i_buy_post_id")
+    private ShouldIBuyPost shouldIBuyPost;
 
     /** 답장 대상 메시지 (같은 방) */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reply_to_message_id")
     private ChatMessage replyTo;
 
-    private ChatMessage(GroupRoom group, Member sender, MessageType type, String content, String imageUrl, Ask ask,
-                        ChatMessage replyTo) {
+    private ChatMessage(GroupRoom group, Member sender, MessageType type, String content, String imageUrl,
+                        ShouldIBuyPost shouldIBuyPost, ChatMessage replyTo) {
         this.group = group;
         this.sender = sender;
         this.type = type;
         this.content = content;
         this.imageUrl = imageUrl;
-        this.ask = ask;
+        this.shouldIBuyPost = shouldIBuyPost;
         this.replyTo = replyTo;
     }
 
@@ -96,30 +96,32 @@ public class ChatMessage extends BaseCreatedTimeEntity {
         return new ChatMessage(group, sender, MessageType.IMAGE, null, imageUrl, null, null);
     }
 
-    public static ChatMessage shareAsk(GroupRoom group, Member sender, Ask ask) {
-        return new ChatMessage(group, sender, MessageType.ASK, ask.getTitle(), null, ask, null);
+    public static ChatMessage shareShouldIBuyPost(GroupRoom group, Member sender, ShouldIBuyPost shouldIBuyPost) {
+        return new ChatMessage(group, sender, MessageType.SHOULD_I_BUY, shouldIBuyPost.getTitle(), null, shouldIBuyPost,
+                null);
     }
 
-    /** 마감된 살까말까 결과 알림. 보낸 사람은 작성자, 문구는 ask.decision 으로 클라이언트가 조합한다. */
-    public static ChatMessage askResult(GroupRoom group, Ask ask) {
-        if (!ask.isClosed()) {
+    /** 마감된 살까말까 결과 알림. 보낸 사람은 작성자, 문구는 shouldIBuyPost.decision 으로 클라이언트가 조합한다. */
+    public static ChatMessage shouldIBuyResult(GroupRoom group, ShouldIBuyPost shouldIBuyPost) {
+        if (!shouldIBuyPost.isClosed()) {
             throw new IllegalStateException("마감된 살까말까만 결과를 알릴 수 있습니다.");
         }
-        return new ChatMessage(group, ask.getAuthor(), MessageType.ASK_RESULT, ask.getTitle(), null, ask, null);
+        return new ChatMessage(group, shouldIBuyPost.getAuthor(), MessageType.SHOULD_I_BUY_RESULT,
+                shouldIBuyPost.getTitle(), null, shouldIBuyPost, null);
     }
 
     /**
-     * 내 소비 공유 카드. 메시지를 저장한 뒤 내역마다 ChatMessageRecord.create(message, record) 를 저장한다.
+     * 내 소비 공유 카드. 메시지를 저장한 뒤 내역마다 ChatMessageTransaction.create(message, transaction) 를 저장한다.
      * 미리보기는 "학식 외 2건".
      */
-    public static ChatMessage shareRecords(GroupRoom group, Member sender, List<LedgerRecord> records) {
-        if (records == null || records.isEmpty()) {
+    public static ChatMessage shareTransactions(GroupRoom group, Member sender, List<Transaction> transactions) {
+        if (transactions == null || transactions.isEmpty()) {
             throw new IllegalArgumentException("공유할 내역을 골라 주세요.");
         }
-        String preview = records.get(0).getTitle();
-        if (records.size() > 1) {
-            preview += " 외 " + (records.size() - 1) + "건";
+        String preview = transactions.get(0).getContent();
+        if (transactions.size() > 1) {
+            preview += " 외 " + (transactions.size() - 1) + "건";
         }
-        return new ChatMessage(group, sender, MessageType.RECORD, preview, null, null, null);
+        return new ChatMessage(group, sender, MessageType.TRANSACTION, preview, null, null, null);
     }
 }

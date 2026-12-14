@@ -33,8 +33,8 @@ public class GroupRoom extends BaseCreatedTimeEntity {
     private String name;
 
     /** 썸네일 */
-    @Column(name = "image_url", length = 500)
-    private String imageUrl;
+    @Column(name = "thumbnail_url", length = 500)
+    private String thumbnailUrl;
 
     /**
      * 방 초대코드 (SAVE4821). 추측하기 어려운 값을 서비스에서 생성하고,
@@ -43,18 +43,18 @@ public class GroupRoom extends BaseCreatedTimeEntity {
     @Column(name = "invite_code", nullable = false, length = 20)
     private String inviteCode;
 
-    private GroupRoom(String name, String imageUrl, String inviteCode) {
+    private GroupRoom(String name, String thumbnailUrl, String inviteCode) {
         this.name = name;
-        this.imageUrl = imageUrl;
+        this.thumbnailUrl = thumbnailUrl;
         this.inviteCode = inviteCode;
     }
 
-    public static GroupRoom create(String name, String imageUrl, String inviteCode) {
-        return new GroupRoom(name, imageUrl, inviteCode);
+    public static GroupRoom create(String name, String thumbnailUrl, String inviteCode) {
+        return new GroupRoom(name, thumbnailUrl, inviteCode);
     }
 
-    public void update(String name, String imageUrl) {
+    public void update(String name, String thumbnailUrl) {
         this.name = name;
-        this.imageUrl = imageUrl;
+        this.thumbnailUrl = thumbnailUrl;
     }
 }

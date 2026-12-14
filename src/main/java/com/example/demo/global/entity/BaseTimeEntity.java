@@ -7,7 +7,7 @@ import lombok.Getter;
 import org.springframework.data.annotation.LastModifiedDate;
 
 /**
- * created_at + updated_at 이 있는 테이블용 (member, record, ask_vote)
+ * created_at + updated_at 이 있는 테이블용 (member, transactions, should_i_buy_vote)
  */
 @Getter
 @MappedSuperclass

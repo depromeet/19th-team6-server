@@ -129,8 +129,8 @@ iOS (SDK 로그인) ──토큰──▶ 서버
 | --- | --- |
 | `member` | 회원, 소셜 로그인 계정 |
 | `group` | 그룹, 그룹 멤버, 초대 |
-| `ask` | 살까 말까: 고민 글 → 투표 → 대안 제시 → 마감 → 최종 선택 |
-| `record` | 지출 기록(금액, 카테고리, 항목명), 공개 여부 |
+| `shouldibuy` | 살까 말까: 고민 글 → 투표 → 대안 제시 → 마감 → 최종 선택 |
+| `transaction` | 지출 기록(금액, 카테고리, 항목명), 공개 여부 |
 | `notification` | 푸시 알림 (APNs) |
 
 <br>
@@ -161,28 +161,28 @@ src/main/java/.../
 ├── controller/
 │   ├── member/
 │   ├── group/
-│   ├── ask/
-│   └── record/
+│   ├── shouldibuy/
+│   └── transaction/
 ├── service/
 │   ├── member/
 │   ├── group/
-│   ├── ask/
-│   └── record/
+│   ├── shouldibuy/
+│   └── transaction/
 ├── repository/
 │   ├── member/
 │   ├── group/
-│   ├── ask/
-│   └── record/
+│   ├── shouldibuy/
+│   └── transaction/
 ├── entity/
 │   ├── member/
 │   ├── group/
-│   ├── ask/
-│   └── record/
+│   ├── shouldibuy/
+│   └── transaction/
 ├── dto/
 │   ├── member/
 │   ├── group/
-│   ├── ask/
-│   └── record/
+│   ├── shouldibuy/
+│   └── transaction/
 └── global/              # 도메인 공통 (BaseTimeEntity, config 등)
 ```
 

@@ -1,4 +1,4 @@
-package com.example.demo.entity.record;
+package com.example.demo.entity.transaction;
 
 import com.example.demo.entity.member.Member;
 import jakarta.persistence.Column;
@@ -25,14 +25,14 @@ import org.hibernate.annotations.SQLRestriction;
  *                     ORDER BY fallback, sort_order  ('기타' 는 항상 마지막)
  * <p>
  * 사용자 카테고리를 삭제하면 그 카테고리의 내역 · 즐겨찾기는 같은 타입의 '기타'(fallback)로 옮긴 뒤 소프트 삭제한다.
- * 옮기는 규칙은 {@link #validateReplacementOf(Category)}, 대량 이동은 Repository bulk UPDATE 로 처리한다.
+ * 옮기는 규칙은 {@link #validateReplacementOf(TransactionCategory)}, 대량 이동은 Repository bulk UPDATE 로 처리한다.
  */
 @Getter
 @Entity
-@Table(name = "category")
+@Table(name = "transaction_category")
 @SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Category {
+public class TransactionCategory {
 
     private static final String FALLBACK_NAME = "기타";
 
@@ -51,11 +51,11 @@ public class Category {
 
     /** 아이콘 키 */
     @Column(length = 30)
-    private String icon;
+    private String iconKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
-    private LedgerType type;
+    private TransactionType type;
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
@@ -67,35 +67,37 @@ public class Category {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    private Category(Member member, String name, String icon, LedgerType type, int sortOrder, boolean fallback) {
+    private TransactionCategory(Member member, String name, String iconKey, TransactionType type, int sortOrder,
+                                boolean fallback) {
         this.member = member;
         this.name = name;
-        this.icon = icon;
+        this.iconKey = iconKey;
         this.type = type;
         this.sortOrder = sortOrder;
         this.fallback = fallback;
     }
 
     /** 기본 카테고리 (초기 데이터) */
-    public static Category createDefault(String name, String icon, LedgerType type, int sortOrder) {
-        return new Category(null, name, icon, type, sortOrder, false);
+    public static TransactionCategory createDefault(String name, String iconKey, TransactionType type, int sortOrder) {
+        return new TransactionCategory(null, name, iconKey, type, sortOrder, false);
     }
 
     /** 타입별 '기타' (초기 데이터). 기본 카테고리이면서 삭제된 카테고리의 내역을 받는다. */
-    public static Category createFallback(String icon, LedgerType type, int sortOrder) {
-        return new Category(null, FALLBACK_NAME, icon, type, sortOrder, true);
+    public static TransactionCategory createFallback(String iconKey, TransactionType type, int sortOrder) {
+        return new TransactionCategory(null, FALLBACK_NAME, iconKey, type, sortOrder, true);
     }
 
     /** 사용자가 "카테고리 추가" 로 만든 카테고리 */
-    public static Category createCustom(Member member, String name, String icon, LedgerType type, int sortOrder) {
+    public static TransactionCategory createCustom(Member member, String name, String iconKey, TransactionType type,
+                                                   int sortOrder) {
         if (member == null) {
             throw new IllegalArgumentException("사용자 정의 카테고리는 회원이 필요합니다.");
         }
-        return new Category(member, name, icon, type, sortOrder, false);
+        return new TransactionCategory(member, name, iconKey, type, sortOrder, false);
     }
 
-    public void changeIcon(String icon) {
-        this.icon = icon;
+    public void changeIconKey(String iconKey) {
+        this.iconKey = iconKey;
     }
 
     public void changeSortOrder(int sortOrder) {
@@ -111,7 +113,7 @@ public class Category {
     }
 
     /** 이 카테고리가 original 대신 쓰일 수 있는지: 같은 타입의 '기타' 여야 한다. */
-    public void validateReplacementOf(Category original) {
+    public void validateReplacementOf(TransactionCategory original) {
         if (!fallback || type != original.getType()) {
             throw new IllegalArgumentException("삭제한 카테고리의 내역은 같은 타입의 '기타'로만 옮길 수 있습니다.");
         }

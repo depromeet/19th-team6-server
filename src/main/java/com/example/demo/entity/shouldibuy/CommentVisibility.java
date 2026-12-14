@@ -1,4 +1,4 @@
-package com.example.demo.entity.ask;
+package com.example.demo.entity.shouldibuy;
 
 /**
  * 댓글 공개범위: 전체 / 멤버만.

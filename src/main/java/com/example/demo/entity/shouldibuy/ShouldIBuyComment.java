@@ -1,4 +1,4 @@
-package com.example.demo.entity.ask;
+package com.example.demo.entity.shouldibuy;
 
 import com.example.demo.global.entity.BaseCreatedTimeEntity;
 import com.example.demo.entity.group.GroupRoom;
@@ -33,12 +33,12 @@ import org.hibernate.annotations.SQLRestriction;
 @Getter
 @Entity
 @Table(
-        name = "ask_comment",
-        indexes = @Index(name = "idx_comment_ask", columnList = "ask_id, id")
+        name = "should_i_buy_comment",
+        indexes = @Index(name = "idx_comment_should_i_buy_post", columnList = "should_i_buy_post_id, id")
 )
 @SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class AskComment extends BaseCreatedTimeEntity {
+public class ShouldIBuyComment extends BaseCreatedTimeEntity {
 
     public static final int MAX_CONTENT_LENGTH = 500;
 
@@ -47,8 +47,8 @@ public class AskComment extends BaseCreatedTimeEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ask_id", nullable = false)
-    private Ask ask;
+    @JoinColumn(name = "should_i_buy_post_id", nullable = false)
+    private ShouldIBuyPost shouldIBuyPost;
 
     /** 댓글을 쓴 그룹. VOTE_CHANGED 는 null */
     @ManyToOne(fetch = FetchType.LAZY)
@@ -75,9 +75,9 @@ public class AskComment extends BaseCreatedTimeEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    private AskComment(Ask ask, GroupRoom group, Member member, CommentType type, CommentVisibility visibility,
-                       String content) {
-        this.ask = ask;
+    private ShouldIBuyComment(ShouldIBuyPost shouldIBuyPost, GroupRoom group, Member member, CommentType type,
+                              CommentVisibility visibility, String content) {
+        this.shouldIBuyPost = shouldIBuyPost;
         this.group = group;
         this.member = member;
         this.type = type;
@@ -86,17 +86,18 @@ public class AskComment extends BaseCreatedTimeEntity {
     }
 
     /** 사용자 댓글. 그룹 안에서만 쓸 수 있다. */
-    public static AskComment create(Ask ask, GroupRoom group, Member member, String content,
-                                    CommentVisibility visibility) {
+    public static ShouldIBuyComment create(ShouldIBuyPost shouldIBuyPost, GroupRoom group, Member member,
+                                           String content, CommentVisibility visibility) {
         Objects.requireNonNull(group, "댓글은 그룹 안에서만 쓸 수 있습니다.");
         Objects.requireNonNull(visibility, "댓글 공개범위는 필수입니다.");
         validateContent(content);
-        return new AskComment(ask, group, member, CommentType.USER, visibility, content);
+        return new ShouldIBuyComment(shouldIBuyPost, group, member, CommentType.USER, visibility, content);
     }
 
-    /** 시스템 줄 "OO님이 투표를 바꿨어요". 재투표로 값이 실제로 바뀌었을 때(AskVote.change 가 true) 남긴다. */
-    public static AskComment voteChanged(Ask ask, Member member) {
-        return new AskComment(ask, null, member, CommentType.VOTE_CHANGED, CommentVisibility.ALL, null);
+    /** 시스템 줄 "OO님이 투표를 바꿨어요". 재투표로 값이 실제로 바뀌었을 때(ShouldIBuyVote.change 가 true) 남긴다. */
+    public static ShouldIBuyComment voteChanged(ShouldIBuyPost shouldIBuyPost, Member member) {
+        return new ShouldIBuyComment(shouldIBuyPost, null, member, CommentType.VOTE_CHANGED, CommentVisibility.ALL,
+                null);
     }
 
     public void delete() {

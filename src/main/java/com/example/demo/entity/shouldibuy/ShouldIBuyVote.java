@@ -1,4 +1,4 @@
-package com.example.demo.entity.ask;
+package com.example.demo.entity.shouldibuy;
 
 import com.example.demo.global.entity.BaseTimeEntity;
 import com.example.demo.entity.member.Member;
@@ -21,26 +21,29 @@ import lombok.NoArgsConstructor;
 
 /**
  * 살까말까 투표 (1인 1표). 재투표는 change() 로 바꾸고 updated_at 이 갱신된다.
- * BUY_OR_NOT 은 voteType, CHOICE 는 option 중 하나만 채운다.
- * 작성자 본인 · 마감된 살까말까에는 투표할 수 없다 (Ask.validateVotable).
- * 재투표로 값이 바뀌면(change 가 true) 서비스에서 시스템 댓글 AskComment.voteChanged 를 남긴다.
+ * BUY_OR_NOT 은 voteType, CHOICE 는 product 중 하나만 채운다.
+ * 작성자 본인 · 마감된 살까말까에는 투표할 수 없다 (ShouldIBuyPost.validateVotable).
+ * 재투표로 값이 바뀌면(change 가 true) 서비스에서 시스템 댓글 ShouldIBuyComment.voteChanged 를 남긴다.
  */
 @Getter
 @Entity
 @Table(
-        name = "ask_vote",
-        uniqueConstraints = @UniqueConstraint(name = "uk_vote_ask_member", columnNames = {"ask_id", "member_id"})
+        name = "should_i_buy_vote",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_vote_should_i_buy_post_member",
+                columnNames = {"should_i_buy_post_id", "member_id"}
+        )
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class AskVote extends BaseTimeEntity {
+public class ShouldIBuyVote extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ask_id", nullable = false)
-    private Ask ask;
+    @JoinColumn(name = "should_i_buy_post_id", nullable = false)
+    private ShouldIBuyPost shouldIBuyPost;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
@@ -53,30 +56,30 @@ public class AskVote extends BaseTimeEntity {
 
     /** CHOICE 투표 */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "option_id")
-    private AskOption option;
+    @JoinColumn(name = "product_id")
+    private ShouldIBuyProduct product;
 
-    private AskVote(Ask ask, Member member, VoteType voteType, AskOption option) {
-        this.ask = ask;
+    private ShouldIBuyVote(ShouldIBuyPost shouldIBuyPost, Member member, VoteType voteType, ShouldIBuyProduct product) {
+        this.shouldIBuyPost = shouldIBuyPost;
         this.member = member;
         this.voteType = voteType;
-        this.option = option;
+        this.product = product;
     }
 
     /** 살까 말까: 사 / 사지마 */
-    public static AskVote buyOrNot(Ask ask, Member member, VoteType voteType) {
-        if (ask.isChoice()) {
+    public static ShouldIBuyVote buyOrNot(ShouldIBuyPost shouldIBuyPost, Member member, VoteType voteType) {
+        if (shouldIBuyPost.isChoice()) {
             throw new IllegalArgumentException("'뭐 살까' 는 선택지로 투표해야 합니다.");
         }
-        ask.validateVotable(member.getId(), LocalDateTime.now());
-        return new AskVote(ask, member, voteType, null);
+        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        return new ShouldIBuyVote(shouldIBuyPost, member, voteType, null);
     }
 
     /** 뭐 살까: 선택지 */
-    public static AskVote choice(Ask ask, Member member, AskOption option) {
-        validateChoice(ask, option);
-        ask.validateVotable(member.getId(), LocalDateTime.now());
-        return new AskVote(ask, member, null, option);
+    public static ShouldIBuyVote choice(ShouldIBuyPost shouldIBuyPost, Member member, ShouldIBuyProduct product) {
+        validateChoice(shouldIBuyPost, product);
+        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        return new ShouldIBuyVote(shouldIBuyPost, member, null, product);
     }
 
     /**
@@ -84,10 +87,10 @@ public class AskVote extends BaseTimeEntity {
      * 카운트 캐시(-1 / +1)는 Repository 조건부 UPDATE 로 처리한다.
      */
     public boolean change(VoteType voteType) {
-        if (ask.isChoice()) {
+        if (shouldIBuyPost.isChoice()) {
             throw new IllegalArgumentException("'뭐 살까' 는 선택지로 투표해야 합니다.");
         }
-        ask.validateVotable(member.getId(), LocalDateTime.now());
+        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
         if (this.voteType == voteType) {
             return false;
         }
@@ -96,21 +99,21 @@ public class AskVote extends BaseTimeEntity {
     }
 
     /** 재투표 (CHOICE). 이전 선택지와 같으면 false. */
-    public boolean change(AskOption option) {
-        validateChoice(ask, option);
-        ask.validateVotable(member.getId(), LocalDateTime.now());
-        if (this.option.getId().equals(option.getId())) {
+    public boolean change(ShouldIBuyProduct product) {
+        validateChoice(shouldIBuyPost, product);
+        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        if (this.product.getId().equals(product.getId())) {
             return false;
         }
-        this.option = option;
+        this.product = product;
         return true;
     }
 
-    private static void validateChoice(Ask ask, AskOption option) {
-        if (!ask.isChoice()) {
+    private static void validateChoice(ShouldIBuyPost shouldIBuyPost, ShouldIBuyProduct product) {
+        if (!shouldIBuyPost.isChoice()) {
             throw new IllegalArgumentException("'살까 말까' 는 사 / 사지마로 투표해야 합니다.");
         }
-        if (option == null || !option.belongsTo(ask)) {
+        if (product == null || !product.belongsTo(shouldIBuyPost)) {
             throw new IllegalArgumentException("이 살까말까의 선택지가 아닙니다.");
         }
     }
