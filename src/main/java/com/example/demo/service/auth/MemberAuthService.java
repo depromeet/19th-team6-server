@@ -1,0 +1,99 @@
+package com.example.demo.service.auth;
+
+import com.example.demo.dto.auth.LoginResponse;
+import com.example.demo.dto.auth.TokenResponse;
+import com.example.demo.entity.auth.RefreshToken;
+import com.example.demo.entity.member.Member;
+import com.example.demo.exception.auth.AuthErrorCode;
+import com.example.demo.global.exception.BusinessException;
+import com.example.demo.global.security.jwt.JwtProvider;
+import com.example.demo.repository.auth.RefreshTokenRepository;
+import com.example.demo.repository.member.MemberRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+/**
+ * 회원 조회/가입과 토큰 발급·저장을 하나의 트랜잭션으로 처리한다.
+ * 외부 API(카카오 등) 호출은 트랜잭션 밖({@link AuthService})에서 끝낸 뒤 이 클래스를 호출한다.
+ */
+@Service
+@RequiredArgsConstructor
+public class MemberAuthService {
+
+    private static final int NICKNAME_MAX_LENGTH = 30;
+    private static final String DEFAULT_NICKNAME_PREFIX = "사용자";
+
+    private final MemberRepository memberRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final JwtProvider jwtProvider;
+
+    /**
+     * provider + providerId 로 회원을 조회하고, 없으면 가입시킨 뒤 서버 토큰을 발급한다.
+     */
+    @Transactional
+    public LoginResponse loginOrSignUp(SocialProfile profile) {
+        Optional<Member> existingMember =
+                memberRepository.findByProviderAndProviderId(profile.provider(), profile.providerId());
+        boolean isNewMember = existingMember.isEmpty();
+        Member member = existingMember.orElseGet(() -> memberRepository.save(
+                Member.create(profile.provider(), profile.providerId(), resolveNickname(profile.nickname()),
+                        profile.profileImageUrl())
+        ));
+
+        return LoginResponse.of(issueTokens(member.getId()), isNewMember);
+    }
+
+    /**
+     * Refresh Token 을 검증하고 Access/Refresh Token 을 모두 새로 발급한다 (Refresh Token Rotation).
+     */
+    @Transactional
+    public TokenResponse reissue(String refreshToken) {
+        Long memberId = jwtProvider.getMemberIdFromRefreshToken(refreshToken)
+                .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN));
+
+        RefreshToken savedToken = refreshTokenRepository.findByMemberId(memberId)
+                .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN));
+
+        if (!isSameToken(savedToken.getToken(), refreshToken)) {
+            throw new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        return issueTokens(memberId);
+    }
+
+    private TokenResponse issueTokens(Long memberId) {
+        String accessToken = jwtProvider.createAccessToken(memberId);
+        String refreshToken = jwtProvider.createRefreshToken(memberId);
+        LocalDateTime expiresAt = LocalDateTime.now().plus(jwtProvider.getRefreshTokenExpiration());
+
+        refreshTokenRepository.findByMemberId(memberId)
+                .ifPresentOrElse(
+                        saved -> saved.rotate(refreshToken, expiresAt),
+                        () -> refreshTokenRepository.save(RefreshToken.create(memberId, refreshToken, expiresAt))
+                );
+
+        return new TokenResponse(accessToken, refreshToken);
+    }
+
+    private String resolveNickname(String nickname) {
+        if (!StringUtils.hasText(nickname)) {
+            return DEFAULT_NICKNAME_PREFIX + ThreadLocalRandom.current().nextInt(1000, 10000);
+        }
+        String stripped = nickname.strip();
+        return stripped.length() > NICKNAME_MAX_LENGTH ? stripped.substring(0, NICKNAME_MAX_LENGTH) : stripped;
+    }
+
+    private boolean isSameToken(String saved, String requested) {
+        return MessageDigest.isEqual(
+                saved.getBytes(StandardCharsets.UTF_8),
+                requested.getBytes(StandardCharsets.UTF_8)
+        );
+    }
+}

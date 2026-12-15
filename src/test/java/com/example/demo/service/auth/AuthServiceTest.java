@@ -58,7 +58,8 @@ class AuthServiceTest {
         jwtProvider = new JwtProvider(new JwtProperties(
                 "test-only-dummy-jwt-secret-not-for-production-0123456789",
                 Duration.ofHours(1), Duration.ofDays(14)));
-        authService = new AuthService(kakaoApiClient, memberRepository, refreshTokenRepository, jwtProvider);
+        authService = new AuthService(kakaoApiClient,
+                new MemberAuthService(memberRepository, refreshTokenRepository, jwtProvider));
     }
 
     @Nested
