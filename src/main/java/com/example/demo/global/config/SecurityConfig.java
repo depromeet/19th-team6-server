@@ -24,6 +24,7 @@ public class SecurityConfig {
             "/api/v1/health",
             "/api/v1/auth/**",
             "/error",
+            "/",
     };
 
     private final JwtProvider jwtProvider;
