@@ -2,6 +2,9 @@ spring:
   application:
     name: demo
 
+server:
+  forward-headers-strategy: framework
+
 jwt:
   # 절대 하드코딩하지 않고 환경변수로만 주입 (HS256 → 최소 32바이트 이상)
   secret: ${JWT_SECRET}
