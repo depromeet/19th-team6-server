@@ -28,24 +28,25 @@ public class RefreshToken extends BaseTimeEntity {
     @Column(name = "member_id", nullable = false, unique = true)
     private Long memberId;
 
-    @Column(nullable = false, length = 512)
-    private String token;
+    /** refresh token 원문이 아닌 SHA-256 해시 (hex 64자) */
+    @Column(name = "token_hash", nullable = false, length = 64)
+    private String tokenHash;
 
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
-    private RefreshToken(Long memberId, String token, LocalDateTime expiresAt) {
+    private RefreshToken(Long memberId, String tokenHash, LocalDateTime expiresAt) {
         this.memberId = memberId;
-        this.token = token;
+        this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
     }
 
-    public static RefreshToken create(Long memberId, String token, LocalDateTime expiresAt) {
-        return new RefreshToken(memberId, token, expiresAt);
+    public static RefreshToken create(Long memberId, String tokenHash, LocalDateTime expiresAt) {
+        return new RefreshToken(memberId, tokenHash, expiresAt);
     }
 
-    public void rotate(String token, LocalDateTime expiresAt) {
-        this.token = token;
+    public void rotate(String tokenHash, LocalDateTime expiresAt) {
+        this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
     }
 }

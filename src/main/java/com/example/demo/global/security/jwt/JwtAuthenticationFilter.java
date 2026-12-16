@@ -45,7 +45,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private String resolveToken(HttpServletRequest request) {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (StringUtils.hasText(header) && header.startsWith(BEARER_PREFIX)) {
+        // HTTP 인증 스킴은 대소문자를 구분하지 않으므로 접두사만 대소문자 무시 비교 (토큰 원문은 그대로)
+        if (StringUtils.hasText(header) && header.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
             String token = header.substring(BEARER_PREFIX.length()).trim();
             return StringUtils.hasText(token) ? token : null;
         }

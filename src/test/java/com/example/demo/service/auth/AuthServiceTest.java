@@ -3,6 +3,9 @@ package com.example.demo.service.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +21,7 @@ import com.example.demo.entity.member.Member;
 import com.example.demo.entity.member.Provider;
 import com.example.demo.exception.auth.AuthErrorCode;
 import com.example.demo.global.exception.BusinessException;
+import com.example.demo.global.security.TokenHasher;
 import com.example.demo.global.security.jwt.JwtProperties;
 import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.repository.auth.RefreshTokenRepository;
@@ -82,7 +86,8 @@ class AuthServiceTest {
             ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
             verify(refreshTokenRepository).save(captor.capture());
             assertThat(captor.getValue().getMemberId()).isEqualTo(MEMBER_ID);
-            assertThat(captor.getValue().getToken()).isEqualTo(response.refreshToken());
+            assertThat(captor.getValue().getTokenHash()).isEqualTo(TokenHasher.sha256(response.refreshToken()));
+            assertThat(captor.getValue().getTokenHash()).isNotEqualTo(response.refreshToken());
         }
 
         @Test
@@ -142,9 +147,29 @@ class AuthServiceTest {
 
             LoginResponse response = authService.kakaoLogin(KAKAO_ACCESS_TOKEN);
 
-            assertThat(saved.getToken()).isEqualTo(response.refreshToken());
+            assertThat(saved.getTokenHash()).isEqualTo(TokenHasher.sha256(response.refreshToken()));
             assertThat(saved.getExpiresAt()).isAfter(LocalDateTime.now().plusDays(13));
             verify(refreshTokenRepository, never()).save(any());
+        }
+
+        @Test
+        void 닉네임이_30자를_넘으면_코드포인트_기준으로_잘라_이모지를_깨뜨리지_않는다() {
+            String nickname = "가".repeat(29) + "😀" + "나다";
+            given(kakaoApiClient.getUserInfo(KAKAO_ACCESS_TOKEN)).willReturn(kakaoUser(nickname));
+            given(memberRepository.findByProviderAndProviderId(Provider.KAKAO, String.valueOf(KAKAO_ID)))
+                    .willReturn(Optional.empty());
+            given(memberRepository.save(any(Member.class))).willAnswer(invocation -> {
+                Member saved = invocation.getArgument(0);
+                ReflectionTestUtils.setField(saved, "id", MEMBER_ID);
+                return saved;
+            });
+            given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
+
+            authService.kakaoLogin(KAKAO_ACCESS_TOKEN);
+
+            ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
+            verify(memberRepository).save(captor.capture());
+            assertThat(captor.getValue().getNickname()).isEqualTo("가".repeat(29) + "😀");
         }
 
         @Test
@@ -163,32 +188,28 @@ class AuthServiceTest {
     class 토큰_재발급 {
 
         @Test
-        void 저장된_refresh_토큰과_일치하면_access와_refresh를_모두_새로_발급한다() {
+        void 저장된_refresh_토큰_해시와_일치하면_access와_refresh를_모두_새로_발급하고_새_해시로_교체한다() {
             String oldRefreshToken = jwtProvider.createRefreshToken(MEMBER_ID);
-            RefreshToken saved = RefreshToken.create(MEMBER_ID, oldRefreshToken, LocalDateTime.now().plusDays(14));
-            given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.of(saved));
+            given(refreshTokenRepository.rotateIfMatches(eq(MEMBER_ID), eq(TokenHasher.sha256(oldRefreshToken)),
+                    anyString(), any(LocalDateTime.class), any(LocalDateTime.class))).willReturn(1);
 
             TokenResponse response = authService.reissue(oldRefreshToken);
 
             assertThat(jwtProvider.getMemberIdFromAccessToken(response.accessToken())).contains(MEMBER_ID);
             assertThat(response.refreshToken()).isNotEqualTo(oldRefreshToken);
-            assertThat(saved.getToken()).isEqualTo(response.refreshToken());
+            ArgumentCaptor<String> newHashCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<LocalDateTime> expiresAtCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
+            verify(refreshTokenRepository).rotateIfMatches(eq(MEMBER_ID), eq(TokenHasher.sha256(oldRefreshToken)),
+                    newHashCaptor.capture(), expiresAtCaptor.capture(), any(LocalDateTime.class));
+            assertThat(newHashCaptor.getValue()).isEqualTo(TokenHasher.sha256(response.refreshToken()));
+            assertThat(expiresAtCaptor.getValue()).isAfter(LocalDateTime.now().plusDays(13));
         }
 
         @Test
-        void 교체된_이전_refresh_토큰으로는_재발급할_수_없다() {
-            String oldRefreshToken = jwtProvider.createRefreshToken(MEMBER_ID);
-            RefreshToken saved = RefreshToken.create(MEMBER_ID, oldRefreshToken, LocalDateTime.now().plusDays(14));
-            given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.of(saved));
-            authService.reissue(oldRefreshToken);
-
-            assertInvalidRefreshToken(oldRefreshToken);
-        }
-
-        @Test
-        void 저장된_refresh_토큰이_없으면_예외가_발생한다() {
+        void 저장된_해시와_일치하지_않으면_예외가_발생한다_이미_교체되었거나_저장된_토큰이_없는_경우() {
             String refreshToken = jwtProvider.createRefreshToken(MEMBER_ID);
-            given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
+            given(refreshTokenRepository.rotateIfMatches(eq(MEMBER_ID), eq(TokenHasher.sha256(refreshToken)),
+                    anyString(), any(LocalDateTime.class), any(LocalDateTime.class))).willReturn(0);
 
             assertInvalidRefreshToken(refreshToken);
         }
@@ -196,13 +217,13 @@ class AuthServiceTest {
         @Test
         void access_토큰으로는_재발급할_수_없다() {
             assertInvalidRefreshToken(jwtProvider.createAccessToken(MEMBER_ID));
-            verify(refreshTokenRepository, never()).findByMemberId(any());
+            verifyNoRotation();
         }
 
         @Test
         void 위조되거나_형식이_잘못된_토큰이면_예외가_발생한다() {
             assertInvalidRefreshToken("invalid.refresh.token");
-            verify(refreshTokenRepository, never()).findByMemberId(any());
+            verifyNoRotation();
         }
 
         @Test
@@ -212,7 +233,11 @@ class AuthServiceTest {
                     Duration.ofHours(1), Duration.ofSeconds(-1)));
 
             assertInvalidRefreshToken(expiredProvider.createRefreshToken(MEMBER_ID));
-            verify(refreshTokenRepository, never()).findByMemberId(any());
+            verifyNoRotation();
+        }
+
+        private void verifyNoRotation() {
+            verify(refreshTokenRepository, never()).rotateIfMatches(anyLong(), any(), any(), any(), any());
         }
 
         private void assertInvalidRefreshToken(String refreshToken) {

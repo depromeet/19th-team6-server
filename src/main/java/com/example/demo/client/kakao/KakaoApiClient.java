@@ -38,6 +38,11 @@ public class KakaoApiClient {
     }
 
     public KakaoUserResponse getUserInfo(String kakaoAccessToken) {
+        // CR/LF 등 제어 문자가 있으면 헤더 생성 단계에서 토큰 원문이 담긴 예외가 발생해 로그에 남으므로 미리 거부
+        if (containsControlCharacter(kakaoAccessToken)) {
+            throw new BusinessException(AuthErrorCode.INVALID_KAKAO_TOKEN);
+        }
+
         KakaoUserResponse response;
         try {
             response = restClient.get()
@@ -60,5 +65,9 @@ public class KakaoApiClient {
             throw new BusinessException(AuthErrorCode.KAKAO_API_ERROR);
         }
         return response;
+    }
+
+    private boolean containsControlCharacter(String value) {
+        return value.chars().anyMatch(Character::isISOControl);
     }
 }

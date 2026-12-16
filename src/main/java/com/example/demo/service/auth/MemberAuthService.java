@@ -6,11 +6,10 @@ import com.example.demo.entity.auth.RefreshToken;
 import com.example.demo.entity.member.Member;
 import com.example.demo.exception.auth.AuthErrorCode;
 import com.example.demo.global.exception.BusinessException;
+import com.example.demo.global.security.TokenHasher;
 import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.repository.auth.RefreshTokenRepository;
 import com.example.demo.repository.member.MemberRepository;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
@@ -52,31 +51,41 @@ public class MemberAuthService {
 
     /**
      * Refresh Token 을 검증하고 Access/Refresh Token 을 모두 새로 발급한다 (Refresh Token Rotation).
+     * 저장된 해시가 요청 토큰과 일치할 때만 교체하는 조건부 UPDATE 로 처리해, 같은 토큰의 동시 요청은 하나만 성공한다.
      */
     @Transactional
     public TokenResponse reissue(String refreshToken) {
         Long memberId = jwtProvider.getMemberIdFromRefreshToken(refreshToken)
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN));
 
-        RefreshToken savedToken = refreshTokenRepository.findByMemberId(memberId)
-                .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN));
+        String newAccessToken = jwtProvider.createAccessToken(memberId);
+        String newRefreshToken = jwtProvider.createRefreshToken(memberId);
+        LocalDateTime now = LocalDateTime.now();
 
-        if (!isSameToken(savedToken.getToken(), refreshToken)) {
+        int updated = refreshTokenRepository.rotateIfMatches(
+                memberId,
+                TokenHasher.sha256(refreshToken),
+                TokenHasher.sha256(newRefreshToken),
+                now.plus(jwtProvider.getRefreshTokenExpiration()),
+                now
+        );
+        if (updated == 0) {
             throw new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN);
         }
 
-        return issueTokens(memberId);
+        return new TokenResponse(newAccessToken, newRefreshToken);
     }
 
     private TokenResponse issueTokens(Long memberId) {
         String accessToken = jwtProvider.createAccessToken(memberId);
         String refreshToken = jwtProvider.createRefreshToken(memberId);
+        String refreshTokenHash = TokenHasher.sha256(refreshToken);
         LocalDateTime expiresAt = LocalDateTime.now().plus(jwtProvider.getRefreshTokenExpiration());
 
         refreshTokenRepository.findByMemberId(memberId)
                 .ifPresentOrElse(
-                        saved -> saved.rotate(refreshToken, expiresAt),
-                        () -> refreshTokenRepository.save(RefreshToken.create(memberId, refreshToken, expiresAt))
+                        saved -> saved.rotate(refreshTokenHash, expiresAt),
+                        () -> refreshTokenRepository.save(RefreshToken.create(memberId, refreshTokenHash, expiresAt))
                 );
 
         return new TokenResponse(accessToken, refreshToken);
@@ -87,13 +96,10 @@ public class MemberAuthService {
             return DEFAULT_NICKNAME_PREFIX + ThreadLocalRandom.current().nextInt(1000, 10000);
         }
         String stripped = nickname.strip();
-        return stripped.length() > NICKNAME_MAX_LENGTH ? stripped.substring(0, NICKNAME_MAX_LENGTH) : stripped;
-    }
-
-    private boolean isSameToken(String saved, String requested) {
-        return MessageDigest.isEqual(
-                saved.getBytes(StandardCharsets.UTF_8),
-                requested.getBytes(StandardCharsets.UTF_8)
-        );
+        // 이모지 등 surrogate pair 가 잘리지 않도록 UTF-16 단위가 아닌 코드포인트 기준으로 자른다
+        if (stripped.codePointCount(0, stripped.length()) <= NICKNAME_MAX_LENGTH) {
+            return stripped;
+        }
+        return stripped.substring(0, stripped.offsetByCodePoints(0, NICKNAME_MAX_LENGTH));
     }
 }
