@@ -40,7 +40,7 @@
         }
         .section.in-view { opacity: 1; transform: translateY(0); }
 
-        /* ---- section 1: hero ---- */
+        /* ---- section 0: hero ---- */
         .section-hero {
             background: radial-gradient(circle at 80% 20%, #e7f5ee 0%, #ffffff 45%),
                         linear-gradient(135deg, #ffffff 0%, #eef8f2 60%, #e3f3e9 100%);
@@ -86,17 +86,8 @@
             margin: 18px 0 20px;
             letter-spacing: -2px;
         }
-        .tagline {
-            font-size: 18px;
-            color: var(--sub);
-            font-weight: 500;
-        }
-        .right {
-            flex: 1 1 420px;
-            min-width: 300px;
-            position: relative;
-            height: 560px;
-        }
+        .tagline { font-size: 18px; color: var(--sub); font-weight: 500; }
+        .right { flex: 1 1 420px; min-width: 300px; position: relative; height: 560px; }
         .phone {
             position: absolute;
             width: 250px;
@@ -134,24 +125,10 @@
             padding: 14px 18px 4px;
             font-weight: 600;
         }
-        .screen-title {
-            font-size: 15px;
-            font-weight: 700;
-            padding: 8px 18px 0;
-        }
-        .amount {
-            font-size: 24px;
-            font-weight: 800;
-            padding: 10px 18px 0;
-        }
+        .screen-title { font-size: 15px; font-weight: 700; padding: 8px 18px 0; }
+        .amount { font-size: 24px; font-weight: 800; padding: 10px 18px 0; }
         .amount.warn { color: #e0483e; }
-        .progress-bar {
-            margin: 10px 18px;
-            height: 8px;
-            background: #e7eee9;
-            border-radius: 999px;
-            overflow: hidden;
-        }
+        .progress-bar { margin: 10px 18px; height: 8px; background: #e7eee9; border-radius: 999px; overflow: hidden; }
         .progress-bar > div { width: 62%; height: 100%; background: var(--green); border-radius: 999px; }
         .progress-bar.warn > div { background: #e0a53e; }
         .row {
@@ -199,8 +176,11 @@
             border-top: 1px solid #f0f2f0;
         }
 
-        /* ---- section 2: habit feature ---- */
-        .section-habit { background: linear-gradient(160deg, #eef8f2 0%, #e3f3e9 100%); }
+        /* ---- feature sections (1~4) shared layout ---- */
+        .section-feature.bg-1 { background: linear-gradient(160deg, #eef8f2 0%, #e9f4ee 100%); }
+        .section-feature.bg-2 { background: linear-gradient(160deg, #eaf6f1 0%, #e3f0ea 100%); }
+        .section-feature.bg-3 { background: linear-gradient(160deg, #eef8f0 0%, #e7f3e8 100%); }
+        .section-feature.bg-4 { background: linear-gradient(160deg, #eef8f2 0%, #e3f3e9 100%); }
         .habit-wrap {
             max-width: 1280px;
             width: 100%;
@@ -211,33 +191,11 @@
             gap: 48px;
         }
         .habit-left { flex: 1 1 380px; min-width: 260px; }
-        .feature-badge {
-            display: inline-block;
-            color: var(--green-dark);
-            font-weight: 700;
-            font-size: 14px;
-            letter-spacing: 0.3px;
-        }
-        .feature-title {
-            font-size: 34px;
-            font-weight: 800;
-            line-height: 1.35;
-            margin: 10px 0 12px;
-            color: var(--ink);
-        }
-        .feature-sub {
-            font-size: 15px;
-            color: var(--sub);
-            line-height: 1.6;
-            margin-bottom: 24px;
-        }
+        .feature-badge { display: inline-block; color: var(--green-dark); font-weight: 700; font-size: 14px; letter-spacing: 0.3px; }
+        .feature-title { font-size: 34px; font-weight: 800; line-height: 1.35; margin: 10px 0 12px; color: var(--ink); }
+        .feature-sub { font-size: 15px; color: var(--sub); line-height: 1.6; margin-bottom: 24px; }
         .feature-cards { display: flex; flex-direction: column; gap: 12px; }
-        .feature-card {
-            background: #fff;
-            border-radius: 18px;
-            padding: 18px 20px;
-            box-shadow: 0 10px 24px rgba(22,33,28,0.06);
-        }
+        .feature-card { background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: 0 10px 24px rgba(22,33,28,0.06); }
         .feature-card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
         .feature-card p { margin: 0; font-size: 13px; color: var(--sub); line-height: 1.55; }
 
@@ -278,23 +236,15 @@
         .mini-phone .tabbar { font-size: 7px; padding: 6px 0 10px; }
 
         .goal-sheet {
-            position: absolute;
-            left: 0; right: 0; bottom: 0;
+            position: absolute; left: 0; right: 0; bottom: 0;
             background: #fff;
             border-radius: 16px 16px 0 0;
             padding: 10px 11px 12px;
             box-shadow: 0 -8px 16px rgba(0,0,0,0.06);
         }
         .goal-sheet h4 { margin: 0 0 6px; font-size: 10px; }
-        .goal-input {
-            font-size: 14px;
-            font-weight: 800;
-            border: 1px solid #e3e8e5;
-            border-radius: 8px;
-            padding: 6px 8px;
-            margin-bottom: 6px;
-        }
-        .goal-btn {
+        .goal-input { font-size: 14px; font-weight: 800; border: 1px solid #e3e8e5; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+        .cta-btn {
             background: var(--green);
             color: #fff;
             text-align: center;
@@ -304,51 +254,103 @@
             padding: 7px 0;
             margin-top: 6px;
         }
+        .cta-row { display: flex; gap: 6px; margin-top: 6px; }
+        .cta-row .cta-btn { flex: 1; margin-top: 0; }
+        .cta-ghost { background: #eef1ef; color: var(--sub); }
 
         .settlement-screen {
             background: linear-gradient(180deg, #c9dccf 0%, #9fc0ab 100%) !important;
-            align-items: center;
-            justify-content: center;
-            padding: 14px;
+            align-items: center; justify-content: center; padding: 14px;
         }
-        .settlement-card {
-            background: #fff;
-            border-radius: 16px;
-            padding: 14px 12px;
-            width: 100%;
-            text-align: center;
-        }
+        .settlement-card { background: #fff; border-radius: 16px; padding: 14px 12px; width: 100%; text-align: center; }
         .settlement-card .sheep { font-size: 26px; }
         .settlement-card .saved { color: var(--green-dark); font-weight: 800; font-size: 11px; margin: 4px 0 8px; }
         .settlement-card .stat { display: flex; justify-content: space-between; font-size: 8px; padding: 3px 0; border-top: 1px solid #f0f2f0; }
-        .settlement-card .ok-btn {
-            margin-top: 8px;
-            background: var(--green);
-            color: #fff;
+
+        /* ---- shared mini-phone components for feature screens ---- */
+        .chip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 8px 11px; }
+        .chip {
+            background: #f3f6f4;
+            border-radius: 8px;
+            padding: 6px 7px;
+            font-size: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 11px; }
+        .key { background: #f3f6f4; border-radius: 6px; text-align: center; padding: 7px 0; font-size: 9px; font-weight: 700; }
+        .sheet-sm {
+            position: absolute; left: 0; right: 0; bottom: 0;
+            background: #fff;
+            border-radius: 14px 14px 0 0;
+            padding: 8px 10px 10px;
+            box-shadow: 0 -8px 16px rgba(0,0,0,0.06);
+            font-size: 8px;
+        }
+        .sheet-sm h4 { margin: 0 0 5px; font-size: 9px; }
+        .check-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 7.5px; }
+        .check-row .dot-check {
+            width: 9px; height: 9px; border-radius: 50%;
+            border: 1.3px solid #c9d3cd;
+            display: inline-block;
+            margin-right: 4px;
+        }
+        .check-row.checked .dot-check { background: var(--green); border-color: var(--green); }
+        .room-tags { display: flex; gap: 3px; margin-top: 2px; }
+        .room-tag { background: #eef1ef; color: var(--sub); font-size: 6px; border-radius: 999px; padding: 2px 5px; }
+        .chat-screen { background: #eef2f0 !important; }
+        .chat-bubble {
+            background: #fff;
+            border-radius: 10px;
+            padding: 7px 8px;
+            margin: 6px 11px 0;
+            font-size: 7.5px;
+        }
+        .chat-bubble .name { font-weight: 700; font-size: 8px; margin-bottom: 3px; }
+        .chat-share-card { background: #f6f8f7; border-radius: 8px; padding: 5px 6px; margin-top: 4px; }
+        .chat-share-card .line { display: flex; justify-content: space-between; padding: 2px 0; }
+        .chat-input {
+            margin-top: auto;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 11px 10px;
+            font-size: 7px;
+            color: #9aa6a0;
+        }
+        .chat-input span:first-child {
+            flex: 1; background: #fff; border-radius: 999px; padding: 5px 8px;
+        }
+        .product-box {
+            margin: 8px 11px 0;
+            background: #f3f6f4;
+            border-radius: 10px;
+            padding: 8px;
+        }
+        .product-box .emoji { font-size: 22px; text-align: center; }
+        .product-box .title { font-size: 9px; font-weight: 700; margin: 4px 0 2px; }
+        .product-box .desc { font-size: 7px; color: var(--sub); line-height: 1.4; }
+        .product-box .price { font-size: 10px; font-weight: 800; margin-top: 4px; }
+        .product-box .link { font-size: 7px; color: var(--green-dark); margin-top: 2px; }
+        .vote-row { display: flex; gap: 6px; padding: 8px 11px 0; }
+        .vote-pill {
+            flex: 1;
+            text-align: center;
             font-size: 8px;
             font-weight: 700;
             border-radius: 8px;
             padding: 6px 0;
         }
+        .vote-yes { background: var(--green); color: #fff; }
+        .vote-no { background: #eef1ef; color: var(--sub); }
+        .comment-item { padding: 5px 11px; font-size: 7.5px; border-top: 1px solid #f0f2f0; }
+        .comment-item .cname { font-weight: 700; }
+        .comment-item .ctag { color: var(--green-dark); font-size: 6.5px; margin-left: 3px; }
+        .comment-item p { margin: 2px 0 0; color: var(--sub); line-height: 1.4; }
 
         /* ---- dot nav ---- */
-        .dots {
-            position: fixed;
-            right: 26px;
-            top: 50%;
-            transform: translateY(-50%);
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            z-index: 10;
-        }
-        .dot {
-            width: 8px; height: 8px;
-            border-radius: 50%;
-            background: rgba(31,157,108,0.25);
-            cursor: pointer;
-            transition: background 0.3s, transform 0.3s;
-        }
+        .dots { position: fixed; right: 26px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; z-index: 10; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(31,157,108,0.25); cursor: pointer; transition: background 0.3s, transform 0.3s; }
         .dot.active { background: var(--green); transform: scale(1.3); }
 
         @media (max-width: 860px) {
@@ -410,7 +412,274 @@
         </div>
     </section>
 
-    <section class="section section-habit" data-index="1">
+    <!-- 기능1 | 가계부 -->
+    <section class="section section-feature bg-1" data-index="1">
+        <div class="habit-wrap">
+            <div class="habit-left">
+                <span class="feature-badge">기능소개 | 가계부</span>
+                <h2 class="feature-title">소비내역을 작성하고<br>공유해요</h2>
+                <p class="feature-sub">카테고리·이름·금액만 고르면 끝.<br>자주 쓴 내역은 칩 한 번으로 기록하고 그룹에 공유해요.</p>
+                <div class="feature-cards">
+                    <div class="feature-card">
+                        <h3>세 번 탭이면 끝나는 기록</h3>
+                        <p>카테고리 → 이름 → 금액 순으로 고르면 바로 저장돼요.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>자주 쓴 내역은 칩 한 번으로</h3>
+                        <p>학식·아메리카노처럼 반복되는 지출은 칩으로 바로 입력해요.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>기록하면 그룹에 공유</h3>
+                        <p>내 지출을 그룹에 올려 서로의 소비를 보며 자극받아요.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="habit-right">
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">11월 20일 (금)</div>
+                        <div class="chip-grid">
+                            <div class="chip"><span>학식</span><span>5,500</span></div>
+                            <div class="chip"><span>아메리카노</span><span>4,500</span></div>
+                            <div class="chip"><span>편의점</span><span>3,000</span></div>
+                            <div class="chip"><span>버스</span><span>1,500</span></div>
+                            <div class="chip"><span>넷플릭스</span><span>13,500</span></div>
+                            <div class="chip"><span>통신비</span><span>55,000</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">11월 20일 (금)</div>
+                        <div class="row"><span>☕ 아메리카노</span><span>-4,500원</span></div>
+                        <div class="keypad">
+                            <div class="key">1</div><div class="key">2</div><div class="key">3</div>
+                            <div class="key">4</div><div class="key">5</div><div class="key">6</div>
+                            <div class="key">7</div><div class="key">8</div><div class="key">9</div>
+                        </div>
+                        <div style="padding:0 11px;"><div class="cta-btn">1개 추가하기</div></div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">우리의 절약방</div>
+                        <div class="sheet-sm">
+                            <h4>11월 소비 공유</h4>
+                            <div class="check-row"><span><span class="dot-check"></span>편의점</span><span>-4,000원</span></div>
+                            <div class="check-row checked"><span><span class="dot-check"></span>김밥</span><span>-4,500원</span></div>
+                            <div class="check-row checked"><span><span class="dot-check"></span>아메리카노</span><span>-4,500원</span></div>
+                            <div class="cta-btn">2개 공유하기</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen chat-screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">우리의 절약방</div>
+                        <div class="chat-bubble">
+                            <div class="name">윤재</div>
+                            <div>내 소비 공유</div>
+                            <div class="chat-share-card">
+                                <div class="line"><span>김밥</span><span>-4,500원</span></div>
+                                <div class="line"><span>아메리카노</span><span>-4,500원</span></div>
+                            </div>
+                        </div>
+                        <div class="chat-input"><span>메시지 보내기</span><span>➤</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 기능2 | 공유 -->
+    <section class="section section-feature bg-2" data-index="2">
+        <div class="habit-wrap">
+            <div class="habit-left">
+                <span class="feature-badge">기능소개 | 공유</span>
+                <h2 class="feature-title">그룹에 지출을<br>공유해요</h2>
+                <p class="feature-sub">기록한 지출을 그룹 채팅방에 가볍게 올려,<br>서로의 소비를 보며 이야기해요.</p>
+                <div class="feature-cards">
+                    <div class="feature-card">
+                        <h3>기록하면서 바로 공유해요</h3>
+                        <p>내역을 저장할 때 공유할 채팅방을 고르면 끝이에요.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>채팅방에서 소비 내역을 꺼내요</h3>
+                        <p>입력창 옆 + 버튼의 '소비공유'를 눌러 기록한 소비 내역을 불러올 수 있어요.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>공유한 소비로 대화해요</h3>
+                        <p>친구들의 소비를 보며 자연스럽게 이야기하고 자극받아요.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="habit-right">
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="sheet-sm" style="position:static; margin-top:40px;">
+                            <h4>채팅방에도 공유할까요?</h4>
+                            <div class="check-row"><span><span class="dot-check"></span>아메리카노</span><span>-4,500원</span></div>
+                            <div class="room-tags"><span class="room-tag">우리의 절약방</span><span class="room-tag">자취생 모임</span></div>
+                            <div class="check-row" style="margin-top:6px;"><span><span class="dot-check"></span>김밥</span><span>-4,500원</span></div>
+                            <div class="room-tags"><span class="room-tag">우리의 절약방</span></div>
+                            <div class="cta-row">
+                                <div class="cta-btn cta-ghost">건너뛰기</div>
+                                <div class="cta-btn">2개 공유하기</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">가계부</div>
+                        <div class="amount">6,500원</div>
+                        <div class="progress-bar"><div></div></div>
+                        <div class="row"><span>편의점</span><span>-4,000원</span></div>
+                        <div class="row"><span>김밥</span><span>-4,500원</span></div>
+                        <div class="tabbar"><span>가계부</span><span>공유</span><span>마이</span></div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">우리의 절약방</div>
+                        <div class="sheet-sm">
+                            <h4>11월 소비 공유</h4>
+                            <div class="check-row checked"><span><span class="dot-check"></span>편의점</span><span>-4,000원</span></div>
+                            <div class="check-row checked"><span><span class="dot-check"></span>아메리카노</span><span>-4,500원</span></div>
+                            <div class="check-row"><span><span class="dot-check"></span>영화</span><span>-14,000원</span></div>
+                            <div class="cta-btn">2개 공유하기</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen chat-screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">우리의 절약방</div>
+                        <div class="chat-bubble">
+                            <div class="name">서연</div>
+                            <div>노캔 되는 거라 통학할 때 좋을 것 같아서</div>
+                        </div>
+                        <div class="chat-bubble" style="background:var(--green); color:#fff;">
+                            <div>오 소리는 괜찮대?</div>
+                        </div>
+                        <div class="chat-bubble">
+                            <div class="name">윤재</div>
+                            <div class="chat-share-card">
+                                <div class="line"><span>김밥</span><span>-4,500원</span></div>
+                                <div class="line"><span>아메리카노</span><span>-4,500원</span></div>
+                            </div>
+                        </div>
+                        <div class="chat-input"><span>메시지 보내기</span><span>➤</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 기능3 | 살까말까 -->
+    <section class="section section-feature bg-3" data-index="3">
+        <div class="habit-wrap">
+            <div class="habit-left">
+                <span class="feature-badge">기능소개 | 살까말까</span>
+                <h2 class="feature-title">고민되는 소비는<br>지인들에게 물어봐요</h2>
+                <p class="feature-sub">고민되는 물건을 그룹에 올리면 멤버들이<br>사/사지마로 투표하고 댓글로 대안을 추천해요.</p>
+                <div class="feature-cards">
+                    <div class="feature-card">
+                        <h3>고민되는 물건을 올려요</h3>
+                        <p>상품 링크·가격·고민 이유를 적고 마감 시간을 정해요.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>사 / 사지마로 투표해요</h3>
+                        <p>그룹 멤버들이 가볍게 투표하고 결과를 한눈에 확인해요.</p>
+                    </div>
+                    <div class="feature-card">
+                        <h3>댓글로 대안까지 추천해요</h3>
+                        <p>더 나은 선택지나 현실적인 조언을 댓글로 남겨요.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="habit-right">
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="row"><span>살까 말까</span><span style="color:var(--sub);">뭐 살까</span></div>
+                        <div class="row"><span>홍길동</span><span>3시간 뒤마감</span></div>
+                        <div class="product-box">
+                            <div class="emoji">🎧</div>
+                            <div class="title">통학용 헤드폰 이거 질러도 돼?</div>
+                            <div class="desc">방학 때 알바비 모아둔 걸로 사려는데, 지금 쓰는 게 아직 멀쩡해</div>
+                            <div class="price">129,000원</div>
+                            <div class="link">shop.link/headphone-studio</div>
+                        </div>
+                        <div style="padding:0 11px;"><div class="cta-btn">투표 올리기</div></div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">그룹 커뮤니티</div>
+                        <div class="avatars"><span></span><span></span><span></span><span></span></div>
+                        <div class="pill-mini">투표중인 살까말까 4</div>
+                        <div class="product-box" style="margin-top:4px;">
+                            <div class="title">통학용 헤드폰 이거 질러도 돼?</div>
+                            <div class="emoji">🎧</div>
+                        </div>
+                        <div class="vote-row">
+                            <div class="vote-pill vote-yes">👍 사 3</div>
+                            <div class="vote-pill vote-no">👎 1</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="row"><span>서연</span><span>3시간 남음</span></div>
+                        <div class="product-box">
+                            <div class="emoji">🎧</div>
+                            <div class="title">통학용 헤드폰 이거 질러도 돼?</div>
+                            <div class="desc">방학 때 알바비 모아둔 걸로 사려는데, 노캔 캔슬링이 필요하긴 한데 오른쪽 소리가 가끔 끊겨.</div>
+                            <div class="price">129,000원</div>
+                        </div>
+                        <div class="vote-row">
+                            <div class="vote-pill vote-yes">👍 사 4</div>
+                            <div class="vote-pill vote-no">👎 2</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mini-phone">
+                    <div class="screen">
+                        <div class="notch"></div>
+                        <div class="status-bar"><span>9:41</span><span>●●●</span></div>
+                        <div class="screen-title">댓글 5</div>
+                        <div class="comment-item"><span class="cname">주열</span><span class="ctag">사지마</span><p>지금 거 아직 멀쩡하면 좀 더 버텨보는 게 어때</p></div>
+                        <div class="comment-item"><span class="cname">태훈</span><span class="ctag">사</span><p>통학 왕복 세 시간이면 노캔은 필수지</p></div>
+                        <div class="comment-item"><span class="cname">채연</span><span class="ctag">사지마</span><p>다음 달에 더 싸질 수도 있어</p></div>
+                        <div class="chat-input"><span>댓글을 입력해주세요</span><span>➤</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 기능4 | 습관 -->
+    <section class="section section-feature bg-4" data-index="4">
         <div class="habit-wrap">
             <div class="habit-left">
                 <span class="feature-badge">기능소개 | 습관</span>
@@ -442,7 +711,7 @@
                         <div class="goal-sheet">
                             <h4>목표 금액 설정</h4>
                             <div class="goal-input">450,000원</div>
-                            <div class="goal-btn">변경하기</div>
+                            <div class="cta-btn">변경하기</div>
                         </div>
                     </div>
                 </div>
@@ -480,7 +749,7 @@
                             <div class="stat"><span>목표 금액</span><span>450,000원</span></div>
                             <div class="stat"><span>쓴 금액</span><span>411,500원</span></div>
                             <div class="stat"><span>목표 지킨 날</span><span>21/30일</span></div>
-                            <div class="ok-btn">이대로 할게요</div>
+                            <div class="cta-btn">이대로 할게요</div>
                         </div>
                     </div>
                 </div>
@@ -492,12 +761,14 @@
 <div class="dots">
     <span class="dot active" data-index="0"></span>
     <span class="dot" data-index="1"></span>
+    <span class="dot" data-index="2"></span>
+    <span class="dot" data-index="3"></span>
+    <span class="dot" data-index="4"></span>
 </div>
 
 <script>
     const sections = document.querySelectorAll('.section');
     const dots = document.querySelectorAll('.dot');
-    const container = document.querySelector('.scroll-container');
 
     const observer = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
