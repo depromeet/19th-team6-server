@@ -72,6 +72,41 @@ class AuthControllerTest {
     }
 
     @Test
+    void 애플_로그인은_인증_없이_호출할_수_있다() throws Exception {
+        given(authService.appleLogin("apple-identity-token"))
+                .willReturn(new LoginResponse("access", "refresh", true));
+
+        mockMvc.perform(post("/api/v1/auth/apple")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identityToken\":\"apple-identity-token\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").value("access"))
+                .andExpect(jsonPath("$.data.refreshToken").value("refresh"))
+                .andExpect(jsonPath("$.data.isNewMember").value(true));
+    }
+
+    @Test
+    void 애플_identityToken이_비어있으면_400() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/apple")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identityToken\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+    }
+
+    @Test
+    void 애플_토큰이_유효하지_않으면_401과_에러코드를_응답한다() throws Exception {
+        given(authService.appleLogin("bad-token"))
+                .willThrow(new BusinessException(AuthErrorCode.INVALID_APPLE_TOKEN));
+
+        mockMvc.perform(post("/api/v1/auth/apple")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identityToken\":\"bad-token\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("A008"));
+    }
+
+    @Test
     void 토큰_재발급은_인증_없이_호출할_수_있다() throws Exception {
         given(authService.reissue("refresh")).willReturn(new TokenResponse("new-access", "new-refresh"));
 

@@ -1,5 +1,6 @@
 package com.example.demo.service.auth;
 
+import com.example.demo.client.apple.AppleTokenVerifier;
 import com.example.demo.client.kakao.KakaoApiClient;
 import com.example.demo.client.kakao.KakaoUserResponse;
 import com.example.demo.dto.auth.LoginResponse;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 public class AuthService {
 
     private final KakaoApiClient kakaoApiClient;
+    private final AppleTokenVerifier appleTokenVerifier;
     private final MemberAuthService memberAuthService;
 
     /**
@@ -33,6 +35,16 @@ public class AuthService {
                 kakaoUser.nickname(),
                 kakaoUser.profileImageUrl()
         ));
+    }
+
+    /**
+     * 애플 identityToken 을 검증(트랜잭션 밖)한 뒤 sub 로 회원 조회/가입 + 토큰 발급(트랜잭션)을 수행한다.
+     * 애플은 닉네임/프로필 사진을 주지 않으므로 기본 닉네임 규칙을 따른다.
+     */
+    public LoginResponse appleLogin(String identityToken) {
+        String appleUserId = appleTokenVerifier.verify(identityToken);
+
+        return memberAuthService.loginOrSignUp(new SocialProfile(Provider.APPLE, appleUserId, null, null));
     }
 
     public TokenResponse reissue(String refreshToken) {
