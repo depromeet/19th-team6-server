@@ -1,0 +1,28 @@
+package com.example.demo.repository.transaction;
+
+import com.example.demo.entity.transaction.Transaction;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface TransactionRepository extends JpaRepository<Transaction, Long> {
+
+    @EntityGraph(attributePaths = "category")
+    List<Transaction> findAllByMemberIdAndDateOrderByIdDesc(Long memberId, LocalDate date);
+
+    /**
+     * 카테고리 삭제 시 내역을 같은 타입의 '기타'로 옮긴다. 타입이 같아 요약 금액은 바뀌지 않는다.
+     * <p>
+     * JPQL 로 연관 엔티티를 SET 하면 Hibernate 가 카테고리 @SQLRestriction 조인이 붙은 MERGE 로 변환해
+     * (이미 삭제 표시된 카테고리는 매칭되지 않고, SET 대상도 잘못 렌더링됨) FK 컬럼을 직접 바꾸는 네이티브 쿼리를 쓴다.
+     * soft delete 된 내역도 함께 옮긴다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update transactions set category_id = :fallbackId where category_id = :categoryId",
+            nativeQuery = true)
+    int moveCategory(@Param("categoryId") Long categoryId, @Param("fallbackId") Long fallbackId);
+}

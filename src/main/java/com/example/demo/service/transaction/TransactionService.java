@@ -1,0 +1,131 @@
+package com.example.demo.service.transaction;
+
+import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.TransactionRequest;
+import com.example.demo.dto.transaction.TransactionResponse;
+import com.example.demo.entity.member.Member;
+import com.example.demo.entity.transaction.DailySummary;
+import com.example.demo.entity.transaction.Transaction;
+import com.example.demo.entity.transaction.TransactionCategory;
+import com.example.demo.entity.transaction.TransactionType;
+import com.example.demo.exception.transaction.TransactionErrorCode;
+import com.example.demo.global.exception.BusinessException;
+import com.example.demo.global.exception.CommonErrorCode;
+import com.example.demo.repository.member.MemberRepository;
+import com.example.demo.repository.transaction.DailySummaryRepository;
+import com.example.demo.repository.transaction.TransactionRepository;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class TransactionService {
+
+    private final TransactionRepository transactionRepository;
+    private final DailySummaryRepository dailySummaryRepository;
+    private final MemberRepository memberRepository;
+    private final CategoryService categoryService;
+    private final SummaryService summaryService;
+
+    public TransactionResponse create(Long memberId, TransactionRequest request) {
+        return TransactionResponse.from(record(memberId, request.type(), request.categoryId(), request.content(),
+                request.amount(), request.date()));
+    }
+
+    /** 한 트랜잭션으로 처리해 하나라도 실패하면 전부 롤백된다. */
+    public List<TransactionResponse> createAll(Long memberId, List<TransactionRequest> requests) {
+        return requests.stream()
+                .map(request -> create(memberId, request))
+                .toList();
+    }
+
+    /**
+     * 내역을 저장하고 합계에 더한다. 즐겨찾기로 바로 기록할 때도 쓴다.
+     */
+    public Transaction record(Long memberId, TransactionType type, Long categoryId, String content, int amount,
+                              LocalDate date) {
+        validateContent(content);
+        TransactionCategory category = getCategoryOfType(memberId, categoryId, type);
+        Member member = memberRepository.getReferenceById(memberId);
+
+        Transaction transaction = transactionRepository.save(
+                Transaction.create(member, category, content, amount, date));
+        summaryService.add(memberId, date, transaction.getType(), amount);
+        return transaction;
+    }
+
+    /** 이전 날짜 · 타입의 합계에서 빼고 새 날짜 · 타입의 합계에 더한다 (다른 달로 옮겨도 각 달 합계가 맞게). */
+    public TransactionResponse update(Long memberId, Long transactionId, TransactionRequest request) {
+        Transaction transaction = getOwnTransaction(memberId, transactionId);
+        validateContent(request.content());
+        TransactionCategory category = getCategoryOfType(memberId, request.categoryId(), request.type());
+
+        LocalDate oldDate = transaction.getDate();
+        TransactionType oldType = transaction.getType();
+        int oldAmount = transaction.getAmount();
+
+        transaction.update(category, request.content(), request.amount(), request.date());
+
+        if (oldDate.equals(transaction.getDate()) && oldType == transaction.getType()) {
+            summaryService.add(memberId, oldDate, oldType, (long) transaction.getAmount() - oldAmount);
+        } else {
+            summaryService.add(memberId, oldDate, oldType, -oldAmount);
+            summaryService.add(memberId, transaction.getDate(), transaction.getType(), transaction.getAmount());
+        }
+        return TransactionResponse.from(transaction);
+    }
+
+    public void delete(Long memberId, Long transactionId) {
+        Transaction transaction = getOwnTransaction(memberId, transactionId);
+        transaction.delete();
+        summaryService.add(memberId, transaction.getDate(), transaction.getType(), -transaction.getAmount());
+    }
+
+    @Transactional(readOnly = true)
+    public DailyTransactionsResponse getDaily(Long memberId, LocalDate date) {
+        List<TransactionResponse> transactions = transactionRepository
+                .findAllByMemberIdAndDateOrderByIdDesc(memberId, date).stream()
+                .map(TransactionResponse::from)
+                .toList();
+        Optional<DailySummary> summary = dailySummaryRepository.findByMemberIdAndDate(memberId, date);
+        return new DailyTransactionsResponse(
+                date,
+                summary.map(DailySummary::getExpense).orElse(0L),
+                summary.map(DailySummary::getIncome).orElse(0L),
+                transactions
+        );
+    }
+
+    private Transaction getOwnTransaction(Long memberId, Long transactionId) {
+        Transaction transaction = transactionRepository.findById(transactionId)
+                .orElseThrow(() -> new BusinessException(TransactionErrorCode.TRANSACTION_NOT_FOUND));
+        if (!transaction.isOwner(memberId)) {
+            throw new BusinessException(TransactionErrorCode.TRANSACTION_ACCESS_DENIED);
+        }
+        return transaction;
+    }
+
+    private TransactionCategory getCategoryOfType(Long memberId, Long categoryId, TransactionType type) {
+        TransactionCategory category = categoryService.getUsableCategory(memberId, categoryId);
+        if (category.getType() != type) {
+            throw new BusinessException(TransactionErrorCode.CATEGORY_TYPE_MISMATCH);
+        }
+        return category;
+    }
+
+    /** DB VARCHAR(20) 과 같이 코드 포인트 기준으로 센다 (이모지 1자). 엔티티 검증보다 먼저 400 으로 응답하기 위함. */
+    private void validateContent(String content) {
+        if (content == null || content.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "내용을 입력해 주세요.");
+        }
+        if (content.codePointCount(0, content.length()) > Transaction.MAX_CONTENT_LENGTH) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "내용은 최대 " + Transaction.MAX_CONTENT_LENGTH + "자까지 입력할 수 있어요.");
+        }
+    }
+}
