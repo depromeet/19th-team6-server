@@ -45,14 +45,19 @@ public class SummaryService {
         if (!dailySummaryRepository.existsByMemberIdAndDate(memberId, date)) {
             createIgnoringDuplicate(() -> summaryRowCreator.createDaily(memberId, date));
         }
-        if (!monthlySummaryRepository.existsByMemberIdAndMonth(memberId, month)) {
-            createIgnoringDuplicate(() -> summaryRowCreator.createMonthly(memberId, YearMonth.from(date)));
-        }
+        ensureMonthly(memberId, YearMonth.from(date));
 
         int dailyUpdated = dailySummaryRepository.addAmounts(memberId, date, expense, income, now);
         int monthlyUpdated = monthlySummaryRepository.addAmounts(memberId, month, expense, income, now);
         if (dailyUpdated != 1 || monthlyUpdated != 1) {
             throw new IllegalStateException("요약 행 갱신 실패: daily=" + dailyUpdated + ", monthly=" + monthlyUpdated);
+        }
+    }
+
+    /** 그 달 MonthlySummary 행이 없으면 만든다 (새 달은 직전 달 목표를 이어받음). 목표 설정에서도 쓴다. */
+    public void ensureMonthly(Long memberId, YearMonth yearMonth) {
+        if (!monthlySummaryRepository.existsByMemberIdAndMonth(memberId, yearMonth.atDay(1))) {
+            createIgnoringDuplicate(() -> summaryRowCreator.createMonthly(memberId, yearMonth));
         }
     }
 

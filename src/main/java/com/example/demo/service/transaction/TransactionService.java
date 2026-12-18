@@ -101,7 +101,7 @@ public class TransactionService {
         );
     }
 
-    private Transaction getOwnTransaction(Long memberId, Long transactionId) {
+    Transaction getOwnTransaction(Long memberId, Long transactionId) {
         Transaction transaction = transactionRepository.findById(transactionId)
                 .orElseThrow(() -> new BusinessException(TransactionErrorCode.TRANSACTION_NOT_FOUND));
         if (!transaction.isOwner(memberId)) {
@@ -118,8 +118,11 @@ public class TransactionService {
         return category;
     }
 
-    /** DB VARCHAR(20) 과 같이 코드 포인트 기준으로 센다 (이모지 1자). 엔티티 검증보다 먼저 400 으로 응답하기 위함. */
-    private void validateContent(String content) {
+    /**
+     * DB VARCHAR(20) 과 같이 코드 포인트 기준으로 센다 (이모지 1자). 엔티티 검증보다 먼저 400 으로 응답하기 위함.
+     * 즐겨찾기도 같은 규칙을 쓴다.
+     */
+    static void validateContent(String content) {
         if (content == null || content.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "내용을 입력해 주세요.");
         }

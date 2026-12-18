@@ -14,6 +14,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     @EntityGraph(attributePaths = "category")
     List<Transaction> findAllByMemberIdAndDateOrderByIdDesc(Long memberId, LocalDate date);
 
+    /** 월말결산: 기간 내 지출을 카테고리별로 합산 (금액 큰 순) */
+    @Query("""
+            select new com.example.demo.repository.transaction.CategoryExpenseSum(
+                       c.id, c.name, c.iconKey, sum(t.amount))
+              from Transaction t join t.category c
+             where t.member.id = :memberId and t.type = com.example.demo.entity.transaction.TransactionType.EXPENSE
+               and t.date between :start and :end
+             group by c.id, c.name, c.iconKey
+             order by sum(t.amount) desc, c.id
+            """)
+    List<CategoryExpenseSum> sumExpenseByCategory(@Param("memberId") Long memberId,
+                                                  @Param("start") LocalDate start,
+                                                  @Param("end") LocalDate end);
+
     /**
      * 카테고리 삭제 시 내역을 같은 타입의 '기타'로 옮긴다. 타입이 같아 요약 금액은 바뀌지 않는다.
      * <p>

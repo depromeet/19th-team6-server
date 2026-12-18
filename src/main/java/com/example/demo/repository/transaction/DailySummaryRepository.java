@@ -3,6 +3,7 @@ package com.example.demo.repository.transaction;
 import com.example.demo.entity.transaction.DailySummary;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -14,6 +15,8 @@ public interface DailySummaryRepository extends JpaRepository<DailySummary, Long
     Optional<DailySummary> findByMemberIdAndDate(Long memberId, LocalDate date);
 
     boolean existsByMemberIdAndDate(Long memberId, LocalDate date);
+
+    List<DailySummary> findAllByMemberIdAndDateBetweenOrderByDateAsc(Long memberId, LocalDate start, LocalDate end);
 
     /**
      * 동시 요청에도 합계가 어긋나지 않도록 읽고-더하고-쓰지 않고 DB 에서 원자적으로 더한다. 차감은 음수로 넘긴다.
