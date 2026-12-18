@@ -23,7 +23,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
  * 가계부 화면용 월별 요약 (홈 상단 한 달 지출 / 수입 / 남은 예산, 이달 목표).
- * month 는 해당 월 1일로 저장한다. (YEAR_MONTH 는 MySQL 예약어)
+ * month 는 해당 월 1일로 저장한다. (YEAR_MONTH 는 MySQL 예약어, MONTH 는 H2 예약어라 컬럼명은 summary_month)
  * 사용자는 이달 목표만 입력하고, 하루 목표 · 달성 여부는 이 엔티티에서 계산한다.
  * totalExpense / totalIncome 은 DailySummary 와 같은 트랜잭션에서 Repository 조건부 UPDATE 로 갱신한다.
  * <pre>
@@ -38,7 +38,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
         name = "monthly_summary",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_monthly_summary_member_month",
-                columnNames = {"member_id", "month"}
+                columnNames = {"member_id", "summary_month"}
         )
 )
 @EntityListeners(AuditingEntityListener.class)
@@ -54,7 +54,7 @@ public class MonthlySummary {
     private Member member;
 
     /** 해당 월 1일 (2026-12-01) */
-    @Column(name = "month", nullable = false)
+    @Column(name = "summary_month", nullable = false)
     private LocalDate month;
 
     /** 한 달 지출 (-342,000) */

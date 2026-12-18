@@ -96,6 +96,10 @@ public class TransactionCategory {
         return new TransactionCategory(member, name, iconKey, type, sortOrder, false);
     }
 
+    public void changeName(String name) {
+        this.name = name;
+    }
+
     public void changeIconKey(String iconKey) {
         this.iconKey = iconKey;
     }
