@@ -65,19 +65,21 @@ public class ShouldIBuyVote extends BaseTimeEntity {
         this.product = product;
     }
 
-    /** 살까 말까: 사 / 사지마 */
-    public static ShouldIBuyVote buyOrNot(ShouldIBuyPost shouldIBuyPost, Member member, VoteType voteType) {
+    /** 살까 말까: 사 / 사지마. now 는 Clock(Asia/Seoul) 기준 시각 */
+    public static ShouldIBuyVote buyOrNot(ShouldIBuyPost shouldIBuyPost, Member member, VoteType voteType,
+                                          LocalDateTime now) {
         if (shouldIBuyPost.isChoice()) {
             throw new IllegalArgumentException("'뭐 살까' 는 선택지로 투표해야 합니다.");
         }
-        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        shouldIBuyPost.validateVotable(member.getId(), now);
         return new ShouldIBuyVote(shouldIBuyPost, member, voteType, null);
     }
 
-    /** 뭐 살까: 선택지 */
-    public static ShouldIBuyVote choice(ShouldIBuyPost shouldIBuyPost, Member member, ShouldIBuyProduct product) {
+    /** 뭐 살까: 선택지. now 는 Clock(Asia/Seoul) 기준 시각 */
+    public static ShouldIBuyVote choice(ShouldIBuyPost shouldIBuyPost, Member member, ShouldIBuyProduct product,
+                                        LocalDateTime now) {
         validateChoice(shouldIBuyPost, product);
-        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        shouldIBuyPost.validateVotable(member.getId(), now);
         return new ShouldIBuyVote(shouldIBuyPost, member, null, product);
     }
 
@@ -85,11 +87,11 @@ public class ShouldIBuyVote extends BaseTimeEntity {
      * 재투표 (BUY_OR_NOT). 이전 값과 같으면 false (카운트 변경 · 시스템 댓글 불필요).
      * 카운트 캐시(-1 / +1)는 Repository 조건부 UPDATE 로 처리한다.
      */
-    public boolean change(VoteType voteType) {
+    public boolean change(VoteType voteType, LocalDateTime now) {
         if (shouldIBuyPost.isChoice()) {
             throw new IllegalArgumentException("'뭐 살까' 는 선택지로 투표해야 합니다.");
         }
-        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        shouldIBuyPost.validateVotable(member.getId(), now);
         if (this.voteType == voteType) {
             return false;
         }
@@ -98,9 +100,9 @@ public class ShouldIBuyVote extends BaseTimeEntity {
     }
 
     /** 재투표 (CHOICE). 이전 선택지와 같으면 false. */
-    public boolean change(ShouldIBuyProduct product) {
+    public boolean change(ShouldIBuyProduct product, LocalDateTime now) {
         validateChoice(shouldIBuyPost, product);
-        shouldIBuyPost.validateVotable(member.getId(), LocalDateTime.now());
+        shouldIBuyPost.validateVotable(member.getId(), now);
         if (this.product.getId().equals(product.getId())) {
             return false;
         }

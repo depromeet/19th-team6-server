@@ -1,6 +1,7 @@
 package com.example.demo.repository.group;
 
 import com.example.demo.entity.group.GroupMember;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -29,4 +30,8 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
             where gm.member.id = :memberId
             """)
     List<MyGroupRow> findMyGroups(@Param("memberId") Long memberId);
+
+    /** groupIds 중 memberId 가 멤버인 그룹 id */
+    @Query("select gm.group.id from GroupMember gm where gm.member.id = :memberId and gm.group.id in :groupIds")
+    List<Long> findGroupIdsOfMember(@Param("memberId") Long memberId, @Param("groupIds") Collection<Long> groupIds);
 }

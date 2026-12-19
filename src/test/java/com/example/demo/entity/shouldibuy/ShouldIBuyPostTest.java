@@ -5,16 +5,19 @@ import static com.example.demo.entity.shouldibuy.ShouldIBuyFixtures.product;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 
 class ShouldIBuyPostTest {
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 18, 12, 0);
 
     @Test
     void 살까말까도_샀으면_산_상품을_저장한다() {
         ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
         ShouldIBuyProduct product = product(10L, post, 0);
 
-        post.close(ShouldIBuyDecision.BUY, product, "샀어요");
+        post.close(ShouldIBuyDecision.BUY, product, "샀어요", NOW);
 
         assertThat(post.isClosed()).isTrue();
         assertThat(post.getPurchasedProduct()).isSameAs(product);
@@ -26,7 +29,7 @@ class ShouldIBuyPostTest {
         product(10L, post, 0);
         ShouldIBuyProduct b = product(11L, post, 1);
 
-        post.close(ShouldIBuyDecision.BUY, b, null);
+        post.close(ShouldIBuyDecision.BUY, b, null, NOW);
 
         assertThat(post.getPurchasedProduct()).isSameAs(b);
     }
@@ -35,7 +38,7 @@ class ShouldIBuyPostTest {
     void 샀는데_상품이_없으면_예외() {
         ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
 
-        assertThatThrownBy(() -> post.close(ShouldIBuyDecision.BUY, null, null))
+        assertThatThrownBy(() -> post.close(ShouldIBuyDecision.BUY, null, null, NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -44,9 +47,9 @@ class ShouldIBuyPostTest {
         ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
         ShouldIBuyProduct product = product(10L, post, 0);
 
-        assertThatThrownBy(() -> post.close(ShouldIBuyDecision.NOT_BUY, product, null))
+        assertThatThrownBy(() -> post.close(ShouldIBuyDecision.NOT_BUY, product, null, NOW))
                 .isInstanceOf(IllegalArgumentException.class);
-        post.close(ShouldIBuyDecision.NOT_BUY, null, null);
+        post.close(ShouldIBuyDecision.NOT_BUY, null, null, NOW);
         assertThat(post.getPurchasedProduct()).isNull();
     }
 
@@ -55,7 +58,7 @@ class ShouldIBuyPostTest {
         ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
         ShouldIBuyProduct other = product(20L, post(2L, ShouldIBuyType.BUY_OR_NOT), 0);
 
-        assertThatThrownBy(() -> post.close(ShouldIBuyDecision.BUY, other, null))
+        assertThatThrownBy(() -> post.close(ShouldIBuyDecision.BUY, other, null, NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
