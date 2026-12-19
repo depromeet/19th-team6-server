@@ -48,6 +48,8 @@ public class GroupService {
     private final GroupRoomRepository groupRoomRepository;
     private final GroupMemberRepository groupMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatMessageRecorder chatMessageRecorder;
+    private final ChatMessageAssembler chatMessageAssembler;
     private final ShouldIBuyShareRepository shouldIBuyShareRepository;
     private final MemberRepository memberRepository;
     private final GroupMemberValidator groupMemberValidator;
@@ -60,7 +62,7 @@ public class GroupService {
                 GroupRoom.create(request.name().strip(), request.thumbnailUrl(), newInviteCode()));
         Member member = memberRepository.getReferenceById(memberId);
         GroupMember groupMember = groupMemberRepository.save(GroupMember.create(group, member));
-        ChatMessage message = chatMessageRepository.save(ChatMessage.groupCreated(group, member));
+        ChatMessage message = chatMessageRecorder.record(ChatMessage.groupCreated(group, member));
         groupMember.read(message.getId());
         return getDetail(groupMember, memberId);
     }
@@ -87,14 +89,15 @@ public class GroupService {
         } catch (DataIntegrityViolationException e) {
             throw new BusinessException(GroupErrorCode.ALREADY_GROUP_MEMBER);
         }
-        ChatMessage message = chatMessageRepository.save(ChatMessage.memberJoined(group, member));
+        ChatMessage message = chatMessageRecorder.record(ChatMessage.memberJoined(group, member));
         groupMember.read(message.getId());
         return getDetail(groupMember, memberId);
     }
 
     /**
-     * 내 그룹 목록 (마지막 메시지 최신순). 그룹 수와 상관없이 쿼리 4번:
-     * 그룹 + 인원 수 + 마지막 메시지 id / 마지막 메시지(보낸 사람 포함) / 안 읽은 수 / 투표 중인 그룹.
+     * 내 그룹 목록 (마지막 메시지 최신순). 그룹 수와 상관없이 쿼리 수가 일정하다:
+     * 그룹 + 인원 수 + 마지막 메시지 id / 마지막 메시지(보낸 사람 포함) / 안 읽은 수 / 투표 중인 그룹
+     * (+ 마지막 메시지에 소비 공유 · 살까말까 카드가 있으면 미리보기용으로 종류별 1번).
      */
     @Transactional(readOnly = true)
     public List<GroupSummaryResponse> getGroups(Long memberId, GroupFilter filter) {
@@ -110,6 +113,7 @@ public class GroupService {
                         .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
         Map<Long, Long> unreadCounts = chatMessageRepository.countUnreadByMemberId(memberId).stream()
                 .collect(Collectors.toMap(GroupCount::groupId, GroupCount::count));
+        Map<Long, String> previews = chatMessageAssembler.previews(List.copyOf(lastMessages.values()));
         Set<Long> openVoteGroupIds = new HashSet<>(
                 shouldIBuyShareRepository.findGroupIdsWithOpenVote(groupIds, LocalDateTime.now(clock)));
 
@@ -119,7 +123,7 @@ public class GroupService {
                 .map(row -> {
                     ChatMessage last = row.lastMessageId() == null ? null : lastMessages.get(row.lastMessageId());
                     return new GroupSummaryResponse(row.groupId(), row.name(), row.thumbnailUrl(), row.memberCount(),
-                            last == null ? null : LastMessageResponse.from(last),
+                            last == null ? null : LastMessageResponse.of(last, previews.get(last.getId())),
                             unreadCounts.getOrDefault(row.groupId(), 0L),
                             openVoteGroupIds.contains(row.groupId()));
                 })
@@ -163,7 +167,7 @@ public class GroupService {
         GroupMember groupMember = groupMemberValidator.getMembership(groupId, memberId);
         GroupRoom group = groupMember.getGroup();
         groupMemberRepository.delete(groupMember);
-        chatMessageRepository.save(ChatMessage.memberLeft(group, memberRepository.getReferenceById(memberId)));
+        chatMessageRecorder.record(ChatMessage.memberLeft(group, memberRepository.getReferenceById(memberId)));
     }
 
     private GroupDetailResponse getDetail(GroupMember me, Long memberId) {

@@ -62,7 +62,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({GroupService.class, GroupMemberValidator.class, InviteCodeGenerator.class, JpaAuditingConfig.class,
+@Import({GroupService.class, GroupMemberValidator.class, InviteCodeGenerator.class, ChatMessageRecorder.class,
+        ChatMessageAssembler.class, JpaAuditingConfig.class,
         GroupServiceJpaTest.FixedClockConfig.class})
 class GroupServiceJpaTest {
 
