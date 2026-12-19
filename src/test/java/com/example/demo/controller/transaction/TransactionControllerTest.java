@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.entity.transaction.TransactionType;
@@ -28,6 +28,7 @@ import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.service.transaction.FavoriteService;
 import com.example.demo.service.transaction.TransactionService;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -150,21 +151,22 @@ class TransactionControllerTest {
     }
 
     @Test
-    void 날짜별_조회() throws Exception {
-        given(transactionService.getDaily(MEMBER_ID, DEC_18))
-                .willReturn(new DailyTransactionsResponse(DEC_18, 8000, 0, List.of()));
+    void 월별_조회() throws Exception {
+        YearMonth december = YearMonth.of(2026, 12);
+        given(transactionService.getMonthly(MEMBER_ID, december))
+                .willReturn(new MonthlyTransactionsResponse(december, 8000, 0, List.of()));
 
-        mockMvc.perform(auth(get("/api/v1/transactions")).param("date", "2026-12-18"))
+        mockMvc.perform(auth(get("/api/v1/transactions")).param("yearMonth", "2026-12"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(8000));
     }
 
     @Test
-    void 날짜가_없거나_형식이_틀리면_400() throws Exception {
+    void yearMonth가_없거나_형식이_틀리면_400() throws Exception {
         mockMvc.perform(auth(get("/api/v1/transactions")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
-        mockMvc.perform(auth(get("/api/v1/transactions")).param("date", "2026-13-40"))
+        mockMvc.perform(auth(get("/api/v1/transactions")).param("yearMonth", "2026-13"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
     }

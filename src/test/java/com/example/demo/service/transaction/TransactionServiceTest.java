@@ -14,7 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.entity.member.Member;
@@ -26,9 +26,10 @@ import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.global.exception.ErrorCode;
 import com.example.demo.repository.member.MemberRepository;
-import com.example.demo.repository.transaction.DailySummaryRepository;
+import com.example.demo.repository.transaction.MonthlySummaryRepository;
 import com.example.demo.repository.transaction.TransactionRepository;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ class TransactionServiceTest {
     @Mock
     private TransactionRepository transactionRepository;
     @Mock
-    private DailySummaryRepository dailySummaryRepository;
+    private MonthlySummaryRepository monthlySummaryRepository;
     @Mock
     private MemberRepository memberRepository;
     @Mock
@@ -197,11 +198,14 @@ class TransactionServiceTest {
     }
 
     @Test
-    void 날짜별_조회는_요약_행이_없으면_합계_0이다() {
-        given(transactionRepository.findAllByMemberIdAndDateOrderByIdDesc(MEMBER_ID, DEC_18)).willReturn(List.of());
-        given(dailySummaryRepository.findByMemberIdAndDate(MEMBER_ID, DEC_18)).willReturn(Optional.empty());
+    void 월별_조회는_요약_행이_없으면_합계_0이다() {
+        YearMonth december = YearMonth.of(2026, 12);
+        given(transactionRepository.findAllByMemberIdAndDateBetweenOrderByDateDescIdDesc(
+                MEMBER_ID, december.atDay(1), december.atEndOfMonth())).willReturn(List.of());
+        given(monthlySummaryRepository.findByMemberIdAndMonth(MEMBER_ID, december.atDay(1)))
+                .willReturn(Optional.empty());
 
-        DailyTransactionsResponse response = transactionService.getDaily(MEMBER_ID, DEC_18);
+        MonthlyTransactionsResponse response = transactionService.getMonthly(MEMBER_ID, december);
 
         assertThat(response.totalExpense()).isZero();
         assertThat(response.totalIncome()).isZero();

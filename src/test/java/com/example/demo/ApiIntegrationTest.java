@@ -14,6 +14,7 @@ import com.example.demo.repository.member.MemberRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void 카테고리_거래_등록부터_일별_합계_조회까지_전체_흐름이_정상_동작한다() throws Exception {
+    void 카테고리_거래_등록부터_월별_합계_조회까지_전체_흐름이_정상_동작한다() throws Exception {
         String categoriesJson = mockMvc.perform(get("/api/v1/categories")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk())
@@ -117,7 +118,7 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.length()").value(2));
 
         // daily_summary / monthly_summary 가 트랜잭션 생성에 맞춰 정확히 갱신되는지 검증 (summary_month 컬럼 회귀 테스트)
-        mockMvc.perform(get("/api/v1/transactions").param("date", date.toString())
+        mockMvc.perform(get("/api/v1/transactions").param("yearMonth", YearMonth.from(date).toString())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(8500))
