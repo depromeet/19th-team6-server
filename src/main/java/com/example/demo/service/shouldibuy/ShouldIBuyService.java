@@ -1,5 +1,7 @@
 package com.example.demo.service.shouldibuy;
 
+import static com.example.demo.service.shouldibuy.EntityGuard.guard;
+
 import com.example.demo.dto.shouldibuy.DecisionOutcome;
 import com.example.demo.dto.shouldibuy.DecisionRequest;
 import com.example.demo.dto.shouldibuy.GroupShouldIBuyFilter;
@@ -50,7 +52,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -61,7 +62,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *     <li>접근: 작성자, 또는 글이 올라온 그룹의 현재 멤버. 아니면 403.</li>
  *     <li>투표 / 취소 / 결정 / 수정 / 삭제는 Post 를 PESSIMISTIC_WRITE 로 잠그고 검사한 뒤 처리한다.</li>
- *     <li>시각은 주입받은 Clock(Asia/Seoul) 기준. 엔티티 검증 예외는 {@link #guard} 로 BusinessException 으로 바꾼다.</li>
+ *     <li>시각은 주입받은 Clock(Asia/Seoul) 기준. 엔티티 검증 예외는 {@link EntityGuard} 로 BusinessException 으로 바꾼다.</li>
  * </ul>
  */
 @Service
@@ -79,6 +80,7 @@ public class ShouldIBuyService {
     private final MemberRepository memberRepository;
     private final GroupMemberValidator groupMemberValidator;
     private final ShouldIBuyAssembler assembler;
+    private final ShouldIBuyAccessValidator accessValidator;
     private final Clock clock;
 
     /** 작성. 올린 그룹마다 SHOULD_I_BUY 채팅 카드를 같은 트랜잭션에서 저장한다. */
@@ -127,9 +129,7 @@ public class ShouldIBuyService {
 
     @Transactional(readOnly = true)
     public ShouldIBuyDetailResponse getDetail(Long postId, Long memberId) {
-        ShouldIBuyPost post = postRepository.findWithAuthorById(postId)
-                .orElseThrow(() -> new BusinessException(ShouldIBuyErrorCode.SHOULD_I_BUY_NOT_FOUND));
-        validateAccess(post, memberId);
+        ShouldIBuyPost post = accessValidator.getAccessiblePost(postId, memberId);
         ShouldIBuySummaryResponse summary = assembler.toSummaries(List.of(post), memberId, now()).get(0);
         List<ShouldIBuyGroupResponse> groups = shareRepository
                 .findSharedGroupsVisibleTo(postId, post.getAuthor().getId(), memberId).stream()
@@ -302,9 +302,7 @@ public class ShouldIBuyService {
     // ---- 검사 ----
 
     private void validateAccess(ShouldIBuyPost post, Long memberId) {
-        if (!post.isAuthor(memberId) && !shareRepository.existsMemberAccess(post.getId(), memberId)) {
-            throw new BusinessException(ShouldIBuyErrorCode.SHOULD_I_BUY_ACCESS_DENIED);
-        }
+        accessValidator.validateAccess(post, memberId);
     }
 
     private ShouldIBuyPost getLockedPost(Long postId) {
@@ -388,24 +386,6 @@ public class ShouldIBuyService {
 
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
-    }
-
-    /** 엔티티 검증 예외가 500 으로 나가지 않도록 바꾼다: 잘못된 값 400, 상태 충돌 409 */
-    private static <T> T guard(Supplier<T> action) {
-        try {
-            return action.get();
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, e.getMessage());
-        } catch (IllegalStateException e) {
-            throw new BusinessException(ShouldIBuyErrorCode.INVALID_STATE, e.getMessage());
-        }
-    }
-
-    private static void guard(Runnable action) {
-        guard(() -> {
-            action.run();
-            return null;
-        });
     }
 
     /** 투표 수 캐시 변화량. 모아서 Post / 상품별로 한 번씩 UPDATE 한다. */
