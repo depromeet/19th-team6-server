@@ -26,8 +26,7 @@ import org.hibernate.annotations.SQLRestriction;
  * 살까말까. type 에 따라 "살까 말까"(사 / 사지마) 또는 "뭐 살까"(ShouldIBuyProduct 중 선택).
  * 투표 수 캐시(voteCount, buyCount, notBuyCount, ShouldIBuyProduct.voteCount)는 동시성 때문에 엔티티에서 +1 하지 않고
  * Repository 조건부 UPDATE 로 갱신한다. voteCount 는 두 유형 공통 전체 투표 수로, 첫 투표 / 투표 취소 때만 바뀐다.
- * "뭐 살까"(CHOICE)는 가격 · 링크 · 사진을 선택지(ShouldIBuyProduct)마다 따로 가지므로
- * ShouldIBuyPost 의 price 는 0, linkUrl · imageUrl 은 null 이다.
+ * 상품 정보(이름 · 가격 · 링크 · 사진)는 두 유형 모두 ShouldIBuyProduct 에 저장한다 (BUY_OR_NOT 1개, CHOICE 2개).
  */
 @Getter
 @Entity
@@ -63,18 +62,6 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
     @Column(length = MAX_CONTENT_LENGTH)
     private String content;
 
-    /** BUY_OR_NOT 의 가격. CHOICE 는 0 (선택지마다 따로) */
-    @Column(nullable = false)
-    private int price;
-
-    /** 상품 링크 (선택). CHOICE 는 null */
-    @Column(name = "link_url", length = 500)
-    private String linkUrl;
-
-    /** CHOICE 는 null */
-    @Column(name = "image_url", length = 500)
-    private String imageUrl;
-
     /** 투표 마감 시간 */
     @Column(name = "closes_at", nullable = false)
     private LocalDateTime closesAt;
@@ -100,7 +87,7 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
     @Column(length = 10)
     private ShouldIBuyDecision decision;
 
-    /** CHOICE 에서 BUY 로 마감했을 때 산 선택지 ("A 화이트 샀어요") */
+    /** BUY 로 마감했을 때 산 상품. BUY_OR_NOT 은 그 1개, CHOICE 는 고른 선택지 ("A 화이트 샀어요") */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "purchased_product_id")
     private ShouldIBuyProduct purchasedProduct;
@@ -117,17 +104,12 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
     private LocalDateTime deletedAt;
 
     @Builder
-    private ShouldIBuyPost(Member author, ShouldIBuyType type, String title, String content, int price,
-                           String linkUrl, String imageUrl, LocalDateTime closesAt) {
+    private ShouldIBuyPost(Member author, ShouldIBuyType type, String title, String content, LocalDateTime closesAt) {
         this.type = Objects.requireNonNull(type, "살까말까 유형은 필수입니다.");
         validateText(title, content);
-        validateDetail(price, linkUrl, imageUrl);
         this.author = author;
         this.title = title;
         this.content = content;
-        this.price = price;
-        this.linkUrl = linkUrl;
-        this.imageUrl = imageUrl;
         this.closesAt = closesAt;
     }
 
@@ -138,16 +120,7 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
         this.content = content;
     }
 
-    /** 가격 · 링크 · 이미지는 투표 전에만 바꿀 수 있다. (선택지는 ShouldIBuyProduct.update) */
-    public void updateDetail(int price, String linkUrl, String imageUrl) {
-        validateDetailEditable();
-        validateDetail(price, linkUrl, imageUrl);
-        this.price = price;
-        this.linkUrl = linkUrl;
-        this.imageUrl = imageUrl;
-    }
-
-    /** "투표가 시작돼서 제목과 이유만 바꿀 수 있어요" */
+    /** 상품 정보(ShouldIBuyProduct)는 투표 전에만 바꿀 수 있다. "투표가 시작돼서 제목과 이유만 바꿀 수 있어요" */
     public void validateDetailEditable() {
         if (hasVotes()) {
             throw new IllegalStateException("투표가 시작돼서 제목과 이유만 바꿀 수 있어요.");
@@ -167,7 +140,7 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
     }
 
     /**
-     * 마감. CHOICE + BUY 면 산 선택지가 필수, 그 외에는 선택지를 넘기지 않는다.
+     * 마감. BUY 면 산 상품이 필수(두 유형 공통), NOT_BUY 면 상품을 넘기지 않는다.
      */
     public void close(ShouldIBuyDecision decision, ShouldIBuyProduct purchasedProduct, String closingMessage) {
         if (isClosed()) {
@@ -207,15 +180,16 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
     }
 
     private void validatePurchasedProduct(ShouldIBuyDecision decision, ShouldIBuyProduct product) {
-        boolean needsProduct = isChoice() && decision == ShouldIBuyDecision.BUY;
+        Objects.requireNonNull(decision, "마감 결정은 필수입니다.");
+        boolean needsProduct = decision == ShouldIBuyDecision.BUY;
         if (needsProduct && product == null) {
-            throw new IllegalArgumentException("어떤 선택지를 샀는지 골라 주세요.");
+            throw new IllegalArgumentException("어떤 상품을 샀는지 골라 주세요.");
         }
         if (!needsProduct && product != null) {
-            throw new IllegalArgumentException("산 선택지는 '뭐 살까' 에서 샀을 때만 저장합니다.");
+            throw new IllegalArgumentException("산 상품은 샀을 때만 저장합니다.");
         }
         if (product != null && !product.belongsTo(this)) {
-            throw new IllegalArgumentException("이 살까말까의 선택지가 아닙니다.");
+            throw new IllegalArgumentException("이 살까말까의 상품이 아닙니다.");
         }
     }
 
@@ -228,16 +202,6 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
         }
         if (content != null && lengthOf(content) > MAX_CONTENT_LENGTH) {
             throw new IllegalArgumentException("이유는 최대 " + MAX_CONTENT_LENGTH + "자까지 입력할 수 있어요.");
-        }
-    }
-
-    /** CHOICE 는 가격 · 링크 · 사진을 선택지에 저장하므로 ShouldIBuyPost 에는 넣지 않는다 (같은 정보가 두 곳에 저장되지 않게). */
-    private void validateDetail(int price, String linkUrl, String imageUrl) {
-        if (price < 0) {
-            throw new IllegalArgumentException("가격은 0 이상이어야 합니다.");
-        }
-        if (isChoice() && (price != 0 || linkUrl != null || imageUrl != null)) {
-            throw new IllegalArgumentException("'뭐 살까' 는 가격, 링크, 사진을 선택지마다 따로 입력합니다.");
         }
     }
 

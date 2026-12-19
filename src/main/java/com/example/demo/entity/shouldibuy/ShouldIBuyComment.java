@@ -1,8 +1,8 @@
 package com.example.demo.entity.shouldibuy;
 
-import com.example.demo.global.entity.BaseCreatedTimeEntity;
-import com.example.demo.entity.group.GroupRoom;
 import com.example.demo.entity.member.Member;
+import com.example.demo.global.entity.BaseCreatedTimeEntity;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,8 +14,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -23,24 +27,30 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
- * 살까말까 댓글. 한 살까말까의 댓글은 올린 모든 그룹에서 한 목록으로 보이고, 공개범위로 가린다.
+ * 살까말까 댓글. 한 살까말까의 댓글은 올린 모든 그룹에서 한 목록으로 보인다.
  * <ul>
- *     <li>USER: 사용자가 쓴 댓글. 쓴 그룹(group)이 필수. MEMBERS_ONLY 면 다른 그룹에서는 "비공개"로 보인다.</li>
- *     <li>VOTE_CHANGED: 투표를 바꾸면 남는 시스템 줄. 투표는 그룹과 무관해서 group 은 null, 공개범위는 ALL,
- *         content 는 null (문구는 클라이언트가 member 닉네임으로 조합).</li>
+ *     <li>parent 가 있으면 답글. 답글에는 다시 답글을 달 수 없다 (1단계).</li>
+ *     <li>votedType / votedProduct 는 작성 당시 작성자의 투표 스냅샷 (BUY_OR_NOT 은 votedType, CHOICE 는 votedProduct,
+ *         투표 전이거나 작성자 본인이면 둘 다 null). 나중에 투표를 바꿔도 이 값은 그대로다.</li>
+ *     <li>글(content)과 사진(0~3장) 중 하나는 있어야 한다.</li>
  * </ul>
  */
 @Getter
 @Entity
 @Table(
         name = "should_i_buy_comment",
-        indexes = @Index(name = "idx_comment_should_i_buy_post", columnList = "should_i_buy_post_id, id")
+        indexes = {
+                @Index(name = "idx_comment_should_i_buy_post", columnList = "should_i_buy_post_id, id"),
+                @Index(name = "idx_comment_parent", columnList = "parent_id, id")
+        }
 )
 @SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ShouldIBuyComment extends BaseCreatedTimeEntity {
 
     public static final int MAX_CONTENT_LENGTH = 500;
+    public static final int MAX_IMAGE_COUNT = 3;
+    public static final int MAX_URL_LENGTH = 500;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,88 +60,120 @@ public class ShouldIBuyComment extends BaseCreatedTimeEntity {
     @JoinColumn(name = "should_i_buy_post_id", nullable = false)
     private ShouldIBuyPost shouldIBuyPost;
 
-    /** 댓글을 쓴 그룹. VOTE_CHANGED 는 null */
+    /** 답글이면 부모 댓글 (최상위 댓글만 가능) */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "group_id")
-    private GroupRoom group;
+    @JoinColumn(name = "parent_id")
+    private ShouldIBuyComment parent;
 
-    /** 쓴 사람 (VOTE_CHANGED 는 투표를 바꾼 사람) */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 15)
-    private CommentType type;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 15)
     private CommentVisibility visibility;
 
-    /** VOTE_CHANGED 는 null */
+    /** 사진만 있는 댓글은 null */
     @Column(length = MAX_CONTENT_LENGTH)
     private String content;
+
+    /** 작성 당시 투표 (BUY_OR_NOT) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "voted_type", length = 10)
+    private VoteType votedType;
+
+    /** 작성 당시 투표한 선택지 (CHOICE) */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "voted_product_id")
+    private ShouldIBuyProduct votedProduct;
+
+    /** 사진 0~3장 */
+    @OneToMany(mappedBy = "comment", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<ShouldIBuyCommentImage> images = new ArrayList<>();
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    private ShouldIBuyComment(ShouldIBuyPost shouldIBuyPost, GroupRoom group, Member member, CommentType type,
-                              CommentVisibility visibility, String content) {
+    private ShouldIBuyComment(ShouldIBuyPost shouldIBuyPost, ShouldIBuyComment parent, Member member,
+                              CommentVisibility visibility, String content, VoteType votedType,
+                              ShouldIBuyProduct votedProduct) {
         this.shouldIBuyPost = shouldIBuyPost;
-        this.group = group;
+        this.parent = parent;
         this.member = member;
-        this.type = type;
         this.visibility = visibility;
         this.content = content;
-    }
-
-    /** 사용자 댓글. 그룹 안에서만 쓸 수 있다. */
-    public static ShouldIBuyComment create(ShouldIBuyPost shouldIBuyPost, GroupRoom group, Member member,
-                                           String content, CommentVisibility visibility) {
-        Objects.requireNonNull(group, "댓글은 그룹 안에서만 쓸 수 있습니다.");
-        Objects.requireNonNull(visibility, "댓글 공개범위는 필수입니다.");
-        validateContent(content);
-        return new ShouldIBuyComment(shouldIBuyPost, group, member, CommentType.USER, visibility, content);
-    }
-
-    /** 시스템 줄 "OO님이 투표를 바꿨어요". 재투표로 값이 실제로 바뀌었을 때(ShouldIBuyVote.change 가 true) 남긴다. */
-    public static ShouldIBuyComment voteChanged(ShouldIBuyPost shouldIBuyPost, Member member) {
-        return new ShouldIBuyComment(shouldIBuyPost, null, member, CommentType.VOTE_CHANGED, CommentVisibility.ALL,
-                null);
-    }
-
-    public void delete() {
-        if (isSystem()) {
-            throw new IllegalStateException("시스템 댓글은 삭제할 수 없습니다.");
-        }
-        this.deletedAt = LocalDateTime.now();
+        this.votedType = votedType;
+        this.votedProduct = votedProduct;
     }
 
     /**
-     * groupId 그룹에서 보는 viewerId 회원에게 내용이 보이는지.
-     * 전체 공개 · 내가 쓴 댓글 · 같은 그룹에서 쓴 댓글이면 보이고, 아니면 "비공개"로 표시한다.
+     * 댓글 / 답글 작성.
+     *
+     * @param parent       답글이면 부모 댓글, 아니면 null
+     * @param votedType    작성자의 현재 투표 (BUY_OR_NOT, 없으면 null)
+     * @param votedProduct 작성자의 현재 투표 선택지 (CHOICE, 없으면 null)
+     * @param imageUrls    사진 0~3장 (null 이면 없음)
      */
-    public boolean isVisibleIn(Long groupId, Long viewerId) {
-        if (visibility == CommentVisibility.ALL || isWriter(viewerId)) {
-            return true;
+    public static ShouldIBuyComment create(ShouldIBuyPost shouldIBuyPost, ShouldIBuyComment parent, Member member,
+                                           String content, CommentVisibility visibility, VoteType votedType,
+                                           ShouldIBuyProduct votedProduct, List<String> imageUrls) {
+        Objects.requireNonNull(visibility, "댓글 공개범위는 필수입니다.");
+        validateParent(shouldIBuyPost, parent);
+        validateVoteSnapshot(shouldIBuyPost, votedType, votedProduct);
+        List<String> urls = imageUrls == null ? List.of() : imageUrls;
+        String normalized = (content == null || content.isBlank()) ? null : content;
+        validateBody(normalized, urls);
+
+        ShouldIBuyComment comment = new ShouldIBuyComment(shouldIBuyPost, parent, member, visibility, normalized,
+                votedType, votedProduct);
+        for (int i = 0; i < urls.size(); i++) {
+            comment.images.add(new ShouldIBuyCommentImage(comment, urls.get(i), i));
         }
-        return group != null && group.getId().equals(groupId);
+        return comment;
     }
 
-    public boolean isSystem() {
-        return type != CommentType.USER;
+    public void delete() {
+        this.deletedAt = LocalDateTime.now();
+    }
+
+    public boolean isReply() {
+        return parent != null;
     }
 
     public boolean isWriter(Long memberId) {
         return member.getId().equals(memberId);
     }
 
-    private static void validateContent(String content) {
-        if (content == null || content.isBlank()) {
-            throw new IllegalArgumentException("댓글 내용을 입력해 주세요.");
+    private static void validateParent(ShouldIBuyPost shouldIBuyPost, ShouldIBuyComment parent) {
+        if (parent == null) {
+            return;
         }
-        if (content.codePointCount(0, content.length()) > MAX_CONTENT_LENGTH) {
+        if (!parent.getShouldIBuyPost().getId().equals(shouldIBuyPost.getId())) {
+            throw new IllegalArgumentException("같은 살까말까의 댓글에만 답글을 달 수 있어요.");
+        }
+        if (parent.isReply()) {
+            throw new IllegalArgumentException("답글에는 답글을 달 수 없어요.");
+        }
+    }
+
+    private static void validateVoteSnapshot(ShouldIBuyPost shouldIBuyPost, VoteType votedType,
+                                             ShouldIBuyProduct votedProduct) {
+        if (votedType != null && shouldIBuyPost.isChoice()) {
+            throw new IllegalArgumentException("'뭐 살까' 는 투표한 선택지를 저장합니다.");
+        }
+        if (votedProduct != null && (!shouldIBuyPost.isChoice() || !votedProduct.belongsTo(shouldIBuyPost))) {
+            throw new IllegalArgumentException("이 살까말까의 선택지가 아닙니다.");
+        }
+    }
+
+    private static void validateBody(String content, List<String> imageUrls) {
+        if (content == null && imageUrls.isEmpty()) {
+            throw new IllegalArgumentException("댓글 내용이나 사진을 입력해 주세요.");
+        }
+        if (content != null && content.codePointCount(0, content.length()) > MAX_CONTENT_LENGTH) {
             throw new IllegalArgumentException("댓글은 최대 " + MAX_CONTENT_LENGTH + "자까지 입력할 수 있어요.");
         }
+        ImageUrls.validate(imageUrls, MAX_IMAGE_COUNT, MAX_URL_LENGTH);
     }
 }

@@ -16,13 +16,16 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 그룹 채팅. type 에 따라 imageUrl(IMAGE), shouldIBuyPost(SHOULD_I_BUY, SHOULD_I_BUY_RESULT) 를 채운다.
+ * 그룹 채팅. type 에 따라 imageUrl(IMAGE), shouldIBuyPost(SHOULD_I_BUY), recapMonth · recapSavedAmount(MONTHLY_RECAP) 를 채운다.
  * TRANSACTION(내 소비 공유)에 담긴 내역은 ChatMessageTransaction 으로 저장한다 (한 카드에 여러 건).
  * replyTo 는 답장 대상 메시지 ("뭉치의 살까말까에 답장").
  */
@@ -59,10 +62,18 @@ public class ChatMessage extends BaseCreatedTimeEntity {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
-    /** type = SHOULD_I_BUY, SHOULD_I_BUY_RESULT */
+    /** type = SHOULD_I_BUY */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "should_i_buy_post_id")
     private ShouldIBuyPost shouldIBuyPost;
+
+    /** type = MONTHLY_RECAP: 결산한 달 (그 달 1일로 저장) */
+    @Column(name = "recap_month")
+    private LocalDate recapMonth;
+
+    /** type = MONTHLY_RECAP: 그 달에 아낀 금액 (목표 - 지출, 초과 지출이면 음수) */
+    @Column(name = "recap_saved_amount")
+    private Long recapSavedAmount;
 
     /** 답장 대상 메시지 (같은 방) */
     @ManyToOne(fetch = FetchType.LAZY)
@@ -101,13 +112,29 @@ public class ChatMessage extends BaseCreatedTimeEntity {
                 null);
     }
 
-    /** 마감된 살까말까 결과 알림. 보낸 사람은 작성자, 문구는 shouldIBuyPost.decision 으로 클라이언트가 조합한다. */
-    public static ChatMessage shouldIBuyResult(GroupRoom group, ShouldIBuyPost shouldIBuyPost) {
-        if (!shouldIBuyPost.isClosed()) {
-            throw new IllegalStateException("마감된 살까말까만 결과를 알릴 수 있습니다.");
-        }
-        return new ChatMessage(group, shouldIBuyPost.getAuthor(), MessageType.SHOULD_I_BUY_RESULT,
-                shouldIBuyPost.getTitle(), null, shouldIBuyPost, null);
+    /** 월말결산 공유 카드 */
+    public static ChatMessage shareMonthlyRecap(GroupRoom group, Member sender, YearMonth recapMonth,
+                                                long recapSavedAmount) {
+        Objects.requireNonNull(recapMonth, "결산한 달은 필수입니다.");
+        ChatMessage message = new ChatMessage(group, sender, MessageType.MONTHLY_RECAP, null, null, null, null);
+        message.recapMonth = recapMonth.atDay(1);
+        message.recapSavedAmount = recapSavedAmount;
+        return message;
+    }
+
+    /** 시스템: 방 만듦 */
+    public static ChatMessage groupCreated(GroupRoom group, Member creator) {
+        return new ChatMessage(group, creator, MessageType.GROUP_CREATED, null, null, null, null);
+    }
+
+    /** 시스템: 입장 */
+    public static ChatMessage memberJoined(GroupRoom group, Member member) {
+        return new ChatMessage(group, member, MessageType.MEMBER_JOINED, null, null, null, null);
+    }
+
+    /** 시스템: 퇴장 */
+    public static ChatMessage memberLeft(GroupRoom group, Member member) {
+        return new ChatMessage(group, member, MessageType.MEMBER_LEFT, null, null, null, null);
     }
 
     /**

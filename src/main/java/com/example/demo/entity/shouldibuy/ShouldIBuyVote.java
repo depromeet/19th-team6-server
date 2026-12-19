@@ -23,7 +23,6 @@ import lombok.NoArgsConstructor;
  * 살까말까 투표 (1인 1표). 재투표는 change() 로 바꾸고 updated_at 이 갱신된다.
  * BUY_OR_NOT 은 voteType, CHOICE 는 product 중 하나만 채운다.
  * 작성자 본인 · 마감된 살까말까에는 투표할 수 없다 (ShouldIBuyPost.validateVotable).
- * 재투표로 값이 바뀌면(change 가 true) 서비스에서 시스템 댓글 ShouldIBuyComment.voteChanged 를 남긴다.
  */
 @Getter
 @Entity
