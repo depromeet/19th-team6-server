@@ -1,0 +1,245 @@
+package com.example.demo.service.transaction;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.demo.dto.transaction.CategoryCreateRequest;
+import com.example.demo.dto.transaction.CategoryListResponse;
+import com.example.demo.dto.transaction.CategoryResponse;
+import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.TransactionRequest;
+import com.example.demo.dto.transaction.TransactionResponse;
+import com.example.demo.entity.member.Member;
+import com.example.demo.entity.member.Provider;
+import com.example.demo.entity.transaction.DailySummary;
+import com.example.demo.entity.transaction.MonthlySummary;
+import com.example.demo.entity.transaction.TransactionType;
+import com.example.demo.global.config.JpaAuditingConfig;
+import com.example.demo.repository.member.MemberRepository;
+import com.example.demo.repository.transaction.DailySummaryRepository;
+import com.example.demo.repository.transaction.MonthlySummaryRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 실제 DB(H2)에서 내역 등록 / 수정 / 삭제 시 DailySummary · MonthlySummary 합계가 맞게 갱신되는지 검증한다.
+ * 요약 행 생성은 REQUIRES_NEW 라 테스트 트랜잭션 안에서는 회원 행이 보이지 않으므로, 테스트 트랜잭션 없이 실행하고 직접 정리한다.
+ */
+@DataJpaTest
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Import({TransactionService.class, CategoryService.class, SummaryService.class, SummaryRowCreator.class,
+        DefaultCategoryInitializer.class, JpaAuditingConfig.class, LedgerSummaryJpaTest.FixedClockConfig.class})
+class LedgerSummaryJpaTest {
+
+    private static final LocalDate DEC_18 = LocalDate.of(2026, 12, 18);
+    private static final LocalDate DEC_19 = LocalDate.of(2026, 12, 19);
+    private static final LocalDate JAN_02 = LocalDate.of(2027, 1, 2);
+
+    @TestConfiguration
+    static class FixedClockConfig {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(Instant.parse("2026-12-18T03:00:00Z"), ZoneId.of("Asia/Seoul"));
+        }
+    }
+
+    @Autowired
+    private TransactionService transactionService;
+    @Autowired
+    private CategoryService categoryService;
+    @Autowired
+    private DefaultCategoryInitializer defaultCategoryInitializer;
+    @Autowired
+    private MemberRepository memberRepository;
+    @Autowired
+    private DailySummaryRepository dailySummaryRepository;
+    @Autowired
+    private MonthlySummaryRepository monthlySummaryRepository;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Long memberId;
+    private Long foodId;
+    private Long cafeId;
+    private Long salaryId;
+    private Long expenseFallbackId;
+
+    @BeforeEach
+    void setUp() {
+        defaultCategoryInitializer.run(null);
+        memberId = memberRepository.save(Member.create(Provider.KAKAO, "ledger-test", "테스터", null)).getId();
+
+        CategoryListResponse categories = categoryService.getCategories(memberId);
+        foodId = idOf(categories.expense(), "식비");
+        cafeId = idOf(categories.expense(), "카페");
+        salaryId = idOf(categories.income(), "월급");
+        expenseFallbackId = idOf(categories.expense(), "기타");
+    }
+
+    @AfterEach
+    void tearDown() {
+        // soft delete 된 행까지 지우기 위해 JPQL(@SQLRestriction 적용) 대신 SQL 로 정리
+        for (String table : List.of("favorite_transaction", "transactions", "daily_summary", "monthly_summary",
+                "transaction_category", "member")) {
+            jdbcTemplate.update("delete from " + table);
+        }
+    }
+
+    @Test
+    void 기본_카테고리는_지출_8개_수입_5개이고_기타가_마지막이다() {
+        CategoryListResponse categories = categoryService.getCategories(memberId);
+
+        assertThat(categories.expense()).extracting(CategoryResponse::name)
+                .containsExactly("식비", "카페", "쇼핑", "교통", "생활", "문화", "건강", "기타");
+        assertThat(categories.income()).extracting(CategoryResponse::name)
+                .containsExactly("월급", "용돈", "부수입", "환급", "기타");
+        assertThat(categories.expense()).extracting(CategoryResponse::iconKey)
+                .containsExactly("food", "cafe", "shopping", "transport", "living", "culture", "health", "etc");
+
+        defaultCategoryInitializer.run(null);
+        assertThat(categoryService.getCategories(memberId).expense()).hasSize(8);
+    }
+
+    @Test
+    void 등록하면_일별_월별_합계에_지출과_수입이_따로_더해진다() {
+        create(TransactionType.EXPENSE, foodId, 5500, DEC_18);
+        create(TransactionType.EXPENSE, cafeId, 4500, DEC_18);
+        create(TransactionType.INCOME, salaryId, 300000, DEC_18);
+        create(TransactionType.EXPENSE, foodId, 10000, DEC_19);
+
+        assertDaily(DEC_18, 10000, 300000);
+        assertDaily(DEC_19, 10000, 0);
+        assertMonthly(YearMonth.of(2026, 12), 20000, 300000);
+
+        DailyTransactionsResponse daily = transactionService.getDaily(memberId, DEC_18);
+        assertThat(daily.totalExpense()).isEqualTo(10000);
+        assertThat(daily.totalIncome()).isEqualTo(300000);
+        assertThat(daily.transactions()).hasSize(3);
+    }
+
+    @Test
+    void 다른_달로_수정하면_이전_달에서_빠지고_새_달에_더해지며_새_달은_직전_목표를_이어받는다() {
+        TransactionResponse created = create(TransactionType.EXPENSE, foodId, 5000, DEC_18);
+        create(TransactionType.EXPENSE, foodId, 1000, DEC_18);
+        MonthlySummary december = monthlySummaryRepository.findByMemberIdAndMonth(memberId, DEC_18.withDayOfMonth(1))
+                .orElseThrow();
+        december.changeBudgetAmount(450000);
+        monthlySummaryRepository.save(december);
+
+        transactionService.update(memberId, created.id(),
+                new TransactionRequest(TransactionType.EXPENSE, cafeId, "옮김", 7000, JAN_02));
+
+        assertDaily(DEC_18, 1000, 0);
+        assertMonthly(YearMonth.of(2026, 12), 1000, 0);
+        assertDaily(JAN_02, 7000, 0);
+        assertMonthly(YearMonth.of(2027, 1), 7000, 0);
+        assertThat(monthly(YearMonth.of(2027, 1)).getBudgetAmount()).isEqualTo(450000);
+    }
+
+    @Test
+    void 지출을_수입으로_수정하면_지출에서_빠지고_수입에_더해진다() {
+        TransactionResponse created = create(TransactionType.EXPENSE, foodId, 5000, DEC_18);
+
+        transactionService.update(memberId, created.id(),
+                new TransactionRequest(TransactionType.INCOME, salaryId, "환불", 5000, DEC_18));
+
+        assertDaily(DEC_18, 0, 5000);
+        assertMonthly(YearMonth.of(2026, 12), 0, 5000);
+    }
+
+    @Test
+    void 삭제하면_합계에서_빠지고_조회되지_않는다() {
+        TransactionResponse created = create(TransactionType.EXPENSE, foodId, 5000, DEC_18);
+        create(TransactionType.EXPENSE, foodId, 3000, DEC_18);
+
+        transactionService.delete(memberId, created.id());
+
+        assertDaily(DEC_18, 3000, 0);
+        assertMonthly(YearMonth.of(2026, 12), 3000, 0);
+        assertThat(transactionService.getDaily(memberId, DEC_18).transactions())
+                .extracting(TransactionResponse::amount).containsExactly(3000);
+    }
+
+    @Test
+    void 카테고리를_삭제하면_내역이_같은_타입의_기타로_옮겨지고_합계는_그대로다() {
+        CategoryResponse custom = categoryService.create(memberId,
+                new CategoryCreateRequest(TransactionType.EXPENSE, "데이트", "heart"));
+        create(TransactionType.EXPENSE, custom.id(), 20000, DEC_18);
+
+        categoryService.delete(memberId, custom.id());
+
+        assertThat(transactionService.getDaily(memberId, DEC_18).transactions())
+                .extracting(TransactionResponse::categoryId).containsExactly(expenseFallbackId);
+        assertThat(categoryService.getCategories(memberId).expense())
+                .extracting(CategoryResponse::name).doesNotContain("데이트");
+        assertDaily(DEC_18, 20000, 0);
+    }
+
+    @Test
+    void 같은_날_첫_기록이_동시에_들어와도_요약_행은_하나이고_합계가_맞다() throws Exception {
+        int threads = 8;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(executor.submit(() -> {
+                start.await();
+                return create(TransactionType.EXPENSE, foodId, 1000, DEC_18);
+            }));
+        }
+        start.countDown();
+        for (Future<?> future : futures) {
+            future.get(10, TimeUnit.SECONDS);
+        }
+        executor.shutdown();
+
+        assertDaily(DEC_18, threads * 1000L, 0);
+        assertMonthly(YearMonth.of(2026, 12), threads * 1000L, 0);
+        assertThat(dailySummaryRepository.count()).isEqualTo(1);
+        assertThat(monthlySummaryRepository.count()).isEqualTo(1);
+    }
+
+    private TransactionResponse create(TransactionType type, Long categoryId, int amount, LocalDate date) {
+        return transactionService.create(memberId, new TransactionRequest(type, categoryId, "내역", amount, date));
+    }
+
+    private void assertDaily(LocalDate date, long expense, long income) {
+        DailySummary daily = dailySummaryRepository.findByMemberIdAndDate(memberId, date).orElseThrow();
+        assertThat(daily.getExpense()).as("daily expense %s", date).isEqualTo(expense);
+        assertThat(daily.getIncome()).as("daily income %s", date).isEqualTo(income);
+    }
+
+    private void assertMonthly(YearMonth yearMonth, long expense, long income) {
+        MonthlySummary monthly = monthly(yearMonth);
+        assertThat(monthly.getTotalExpense()).as("monthly expense %s", yearMonth).isEqualTo(expense);
+        assertThat(monthly.getTotalIncome()).as("monthly income %s", yearMonth).isEqualTo(income);
+    }
+
+    private MonthlySummary monthly(YearMonth yearMonth) {
+        return monthlySummaryRepository.findByMemberIdAndMonth(memberId, yearMonth.atDay(1)).orElseThrow();
+    }
+
+    private Long idOf(List<CategoryResponse> categories, String name) {
+        return categories.stream().filter(c -> c.name().equals(name)).findFirst().orElseThrow().id();
+    }
+}
