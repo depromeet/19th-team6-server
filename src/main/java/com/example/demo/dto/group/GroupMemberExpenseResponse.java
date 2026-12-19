@@ -1,0 +1,19 @@
+package com.example.demo.dto.group;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+public record GroupMemberExpenseResponse(
+        @Schema(description = "회원 id", example = "7")
+        Long memberId,
+        @Schema(description = "닉네임", example = "뭉치")
+        String nickname,
+        @Schema(description = "프로필 이미지", example = "https://cdn.example.com/profile.png", nullable = true)
+        String profileImageUrl,
+        @Schema(description = "나인지", example = "false")
+        boolean isMe,
+        @Schema(description = "그날 지출 합계 (기록 없으면 0)", example = "12500")
+        long expense,
+        @Schema(description = "그날 지출이나 수입 기록이 있는지 (수입만 있으면 true, 지출 0)", example = "true")
+        boolean recorded
+) {
+}
