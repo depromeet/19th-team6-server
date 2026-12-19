@@ -4,6 +4,7 @@ import com.example.demo.entity.group.ChatMessage;
 import com.example.demo.entity.group.MessageType;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     @EntityGraph(attributePaths = "sender")
     List<ChatMessage> findAllByIdIn(Collection<Long> ids);
+
+    /** 실시간 전송용 단건 (보낸 사람 · 그룹 포함) */
+    @EntityGraph(attributePaths = {"sender", "group"})
+    Optional<ChatMessage> findWithSenderAndGroupById(Long id);
 
     /**
      * 내가 속한 그룹별 안 읽은 메시지 수: 내 lastReadMessageId 이후에 다른 사람이 보낸 메시지.

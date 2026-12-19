@@ -16,3 +16,24 @@ apple:
   keys-uri: https://appleid.apple.com/auth/keys
   connect-timeout: 3s
   read-timeout: 5s
+
+# 운영 설정(src/main/resources/application.yml)과 같게 유지 (chat.broker=kafka 인 테스트에서만 쓰인다)
+spring:
+  kafka:
+    producer:
+      properties:
+        max.block.ms: 3000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    admin:
+      auto-create: false
+      fail-fast: false
+      operation-timeout: 5s
+      close-timeout: 2s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+
+chat:
+  kafka:
+    topic: chat-message

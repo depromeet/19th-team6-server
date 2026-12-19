@@ -31,6 +31,10 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
             """)
     List<MyGroupRow> findMyGroups(@Param("memberId") Long memberId);
 
+    /** 그룹의 현재 멤버 id (실시간 전송 대상 확인) */
+    @Query("select gm.member.id from GroupMember gm where gm.group.id = :groupId")
+    List<Long> findMemberIdsByGroupId(@Param("groupId") Long groupId);
+
     /** groupIds 중 memberId 가 멤버인 그룹 id */
     @Query("select gm.group.id from GroupMember gm where gm.member.id = :memberId and gm.group.id in :groupIds")
     List<Long> findGroupIdsOfMember(@Param("memberId") Long memberId, @Param("groupIds") Collection<Long> groupIds);

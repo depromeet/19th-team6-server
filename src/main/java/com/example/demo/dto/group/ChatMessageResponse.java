@@ -33,4 +33,11 @@ public record ChatMessageResponse(
         @Schema(description = "보낸 시각 (한국 시간)")
         LocalDateTime createdAt
 ) {
+
+    /** 받는 사람 기준으로 isMine 만 바꾼 복사본 (실시간 전송은 본문을 한 번만 만들고 받는 사람마다 이것만 바꾼다) */
+    public ChatMessageResponse forViewer(Long viewerId) {
+        boolean mine = sender != null && sender.memberId().equals(viewerId);
+        return new ChatMessageResponse(id, type, sender, mine, content, imageUrl, transactionCard, shouldIBuy,
+                monthlyRecap, system, createdAt);
+    }
 }

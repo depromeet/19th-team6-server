@@ -34,6 +34,7 @@ import com.example.demo.global.exception.ErrorCode;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
 import com.example.demo.service.group.ChatMessageRecorder;
+import com.example.demo.service.group.event.ShouldIBuyUpdatedEvent;
 import com.example.demo.service.group.GroupMemberValidator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -63,6 +64,8 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -78,6 +81,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({ShouldIBuyService.class, ShouldIBuyAssembler.class, ShouldIBuyAccessValidator.class,
         GroupMemberValidator.class, ChatMessageRecorder.class, JpaAuditingConfig.class,
         ShouldIBuyServiceJpaTest.ClockConfig.class})
+@RecordApplicationEvents
 class ShouldIBuyServiceJpaTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -138,6 +142,8 @@ class ShouldIBuyServiceJpaTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     private TransactionTemplate tx;
     private Long authorId;
@@ -462,6 +468,58 @@ class ShouldIBuyServiceJpaTest {
         assertThat(service.getDetail(postId, strangerId).sharedGroups())
                 .extracting(ShouldIBuyGroupResponse::groupId).containsExactly(groupC);
         assertThat(service.getGroupList(groupB, friendId, GroupShouldIBuyFilter.ALL)).isEmpty();
+    }
+
+    // ---- 실시간 SHOULD_I_BUY_UPDATED ----
+
+    @Test
+    void 투표_취소_결정_삭제는_공유된_그룹마다_업데이트_이벤트를_낸다() {
+        Long postId = createBuyOrNot(List.of(groupA, groupB));
+        applicationEvents.clear();
+
+        service.vote(postId, friendId, buy());
+        service.vote(postId, friendId, buy()); // 같은 값으로 다시 투표하면 바뀐 게 없어서 이벤트 없음
+        service.cancelVote(postId, friendId);
+        service.cancelVote(postId, friendId); // 투표가 없으면 이벤트 없음
+        service.decide(postId, authorId, new DecisionRequest(DecisionOutcome.NOT_BOUGHT, null, null));
+        service.delete(postId, authorId);
+
+        assertThat(updatedEvents()).hasSize(4)
+                .allSatisfy(event -> {
+                    assertThat(event.shouldIBuyId()).isEqualTo(postId);
+                    assertThat(event.groupIds()).containsExactlyInAnyOrder(groupA, groupB);
+                });
+    }
+
+    @Test
+    void 수정으로_공개_그룹이_빠지면_빠진_그룹에도_업데이트_이벤트를_낸다() {
+        Long groupC = newGroup("C", authorId, strangerId);
+        ShouldIBuyDetailResponse created = createChoice(List.of(groupA, groupB));
+        Long postId = created.shouldIBuy().id();
+        applicationEvents.clear();
+
+        service.update(postId, authorId, updateRequest(created.shouldIBuy().products(), List.of(groupA, groupC),
+                ShouldIBuyServiceJpaTest::same));
+
+        assertThat(updatedEvents()).singleElement().satisfies(event -> {
+            assertThat(event.shouldIBuyId()).isEqualTo(postId);
+            assertThat(event.groupIds()).containsExactlyInAnyOrder(groupA, groupB, groupC);
+        });
+    }
+
+    @Test
+    void 실패한_변경은_업데이트_이벤트를_내지_않는다() {
+        Long postId = createBuyOrNot(List.of(groupA));
+        applicationEvents.clear();
+
+        assertError(() -> service.vote(postId, strangerId, buy()), ShouldIBuyErrorCode.SHOULD_I_BUY_ACCESS_DENIED);
+        assertError(() -> service.delete(postId, friendId), ShouldIBuyErrorCode.NOT_AUTHOR);
+
+        assertThat(updatedEvents()).isEmpty();
+    }
+
+    private List<ShouldIBuyUpdatedEvent> updatedEvents() {
+        return applicationEvents.stream(ShouldIBuyUpdatedEvent.class).toList();
     }
 
     @Test
