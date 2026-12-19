@@ -15,7 +15,9 @@ import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
 /**
- * /ws 핸드셰이크 인증. Authorization: Bearer {accessToken} 헤더만 본다 (쿼리 파라미터 토큰은 받지 않는다).
+ * /ws 핸드셰이크 인증. Authorization: Bearer {accessToken} 헤더를 우선 보고,
+ * 없으면 access_token 쿼리 파라미터를 본다 (브라우저 WebSocket API가 핸드셰이크에 커스텀 헤더를 못 넣어서
+ * 수동 테스트용으로 열어둔 경로 — access 로그에 토큰이 남을 수 있다).
  * 실패하면 401. 성공하면 회원 id 와 토큰 만료 시각을 세션 속성에 넣는다.
  */
 @Component
@@ -24,6 +26,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
 
     static final String MEMBER_ID = "memberId";
     static final String EXPIRES_AT = "expiresAt";
+    private static final String QUERY_TOKEN_PARAM = "access_token";
 
     private final JwtProvider jwtProvider;
 
@@ -32,8 +35,11 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
                                    Map<String, Object> attributes) {
         Optional<AccessToken> token = Optional.empty();
         if (request instanceof ServletServerHttpRequest servletRequest) {
-            token = Optional.ofNullable(JwtAuthenticationFilter.resolveToken(servletRequest.getServletRequest()))
-                    .flatMap(jwtProvider::parseAccessToken);
+            String rawToken = JwtAuthenticationFilter.resolveToken(servletRequest.getServletRequest());
+            if (rawToken == null) {
+                rawToken = servletRequest.getServletRequest().getParameter(QUERY_TOKEN_PARAM);
+            }
+            token = Optional.ofNullable(rawToken).flatMap(jwtProvider::parseAccessToken);
         }
         if (token.isEmpty()) {
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
