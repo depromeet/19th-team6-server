@@ -80,4 +80,18 @@ class ShouldIBuyProductTest {
         assertThatThrownBy(() -> product.update(null, 2000, null, List.of()))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void 투표가_시작돼도_링크는_바꿀_수_있다() {
+        ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
+        ShouldIBuyProduct product = ShouldIBuyProduct.create(post, "이름", 1000, "https://old", List.of(), 0);
+        ReflectionTestUtils.setField(post, "voteCount", 1);
+
+        product.updateLink("https://new");
+        assertThat(product.getLinkUrl()).isEqualTo("https://new");
+        product.updateLink(null);
+        assertThat(product.getLinkUrl()).isNull();
+        assertThatThrownBy(() -> product.updateLink("https://" + "a".repeat(500)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

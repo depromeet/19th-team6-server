@@ -104,6 +104,12 @@ public class ShouldIBuyProduct {
         replaceImages(imageUrls);
     }
 
+    /** 링크는 투표가 시작된 뒤에도 바꿀 수 있다. */
+    public void updateLink(String linkUrl) {
+        validate(name, price, linkUrl);
+        this.linkUrl = linkUrl;
+    }
+
     public boolean belongsTo(ShouldIBuyPost shouldIBuyPost) {
         return this.shouldIBuyPost.getId().equals(shouldIBuyPost.getId());
     }

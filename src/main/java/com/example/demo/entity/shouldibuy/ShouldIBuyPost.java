@@ -120,10 +120,10 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
         this.content = content;
     }
 
-    /** 상품 정보(ShouldIBuyProduct)는 투표 전에만 바꿀 수 있다. "투표가 시작돼서 제목과 이유만 바꿀 수 있어요" */
+    /** 상품명 · 가격 · 사진은 투표 전에만 바꿀 수 있다. 링크는 ShouldIBuyProduct.updateLink 로 투표 후에도 바꿀 수 있다. */
     public void validateDetailEditable() {
         if (hasVotes()) {
-            throw new IllegalStateException("투표가 시작돼서 제목과 이유만 바꿀 수 있어요.");
+            throw new IllegalStateException("투표가 시작돼서 제목, 내용, 링크만 바꿀 수 있어요.");
         }
     }
 
@@ -141,8 +141,10 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
 
     /**
      * 마감. BUY 면 산 상품이 필수(두 유형 공통), NOT_BUY 면 상품을 넘기지 않는다.
+     * now 는 서비스가 주입받은 Clock(Asia/Seoul) 기준 시각 (closesAt 과 같은 기준).
      */
-    public void close(ShouldIBuyDecision decision, ShouldIBuyProduct purchasedProduct, String closingMessage) {
+    public void close(ShouldIBuyDecision decision, ShouldIBuyProduct purchasedProduct, String closingMessage,
+                      LocalDateTime now) {
         if (isClosed()) {
             throw new IllegalStateException("이미 마감된 살까말까입니다.");
         }
@@ -151,11 +153,12 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
         this.decision = decision;
         this.purchasedProduct = purchasedProduct;
         this.closingMessage = closingMessage;
-        this.closedAt = LocalDateTime.now();
+        this.closedAt = Objects.requireNonNull(now);
     }
 
-    public void delete() {
-        this.deletedAt = LocalDateTime.now();
+    /** now 는 Clock(Asia/Seoul) 기준 시각 */
+    public void delete(LocalDateTime now) {
+        this.deletedAt = Objects.requireNonNull(now);
     }
 
     public boolean hasVotes() {

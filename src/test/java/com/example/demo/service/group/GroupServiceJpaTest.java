@@ -340,7 +340,7 @@ class GroupServiceJpaTest {
                     .build();
             em.persist(post);
             if (closed) {
-                post.close(ShouldIBuyDecision.NOT_BUY, null, null);
+                post.close(ShouldIBuyDecision.NOT_BUY, null, null, NOW);
             }
             em.persist(ShouldIBuyShare.create(post, em.find(GroupRoom.class, groupId)));
         });
