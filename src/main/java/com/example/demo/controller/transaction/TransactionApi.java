@@ -1,6 +1,6 @@
 package com.example.demo.controller.transaction;
 
-import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionBulkRequest;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
@@ -12,10 +12,9 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.time.LocalDate;
 import java.util.List;
 
-@Tag(name = "Transaction", description = "가계부 내역 API (내역 추가 / 수정 / 삭제, 날짜별 조회)")
+@Tag(name = "Transaction", description = "가계부 내역 API (내역 추가 / 수정 / 삭제, 월별 조회)")
 public interface TransactionApi {
 
     @Operation(summary = "내역 등록", description = "지출/수입 내역 1건을 등록합니다. 일별·월별 합계가 함께 갱신됩니다.")
@@ -72,12 +71,14 @@ public interface TransactionApi {
     })
     ApiResponse<Void> deleteTransaction(Long memberId, Long transactionId);
 
-    @Operation(summary = "날짜별 내역 조회", description = "가계부 홈(오늘/날짜별)에서 그날 내역과 지출·수입 합계를 조회합니다.")
+    @Operation(summary = "월별 내역 조회", description = "가계부 홈에서 그 달 전체 내역과 지출·수입 합계를 조회합니다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 날짜 형식 오류",
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 year/month 형식 오류",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    ApiResponse<DailyTransactionsResponse> getDailyTransactions(
-            Long memberId, @Parameter(description = "조회 날짜", example = "2026-12-18") LocalDate date);
+    ApiResponse<MonthlyTransactionsResponse> getMonthlyTransactions(
+            Long memberId,
+            @Parameter(description = "조회할 연도", example = "2026") int year,
+            @Parameter(description = "조회할 월", example = "12") int month);
 }

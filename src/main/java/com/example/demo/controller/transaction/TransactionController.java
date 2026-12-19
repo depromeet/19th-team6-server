@@ -1,6 +1,6 @@
 package com.example.demo.controller.transaction;
 
-import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionBulkRequest;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
@@ -9,10 +9,9 @@ import com.example.demo.global.security.LoginMember;
 import com.example.demo.service.transaction.FavoriteService;
 import com.example.demo.service.transaction.TransactionService;
 import jakarta.validation.Valid;
-import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -69,9 +68,10 @@ public class TransactionController implements TransactionApi {
 
     @GetMapping
     @Override
-    public ApiResponse<DailyTransactionsResponse> getDailyTransactions(
+    public ApiResponse<MonthlyTransactionsResponse> getMonthlyTransactions(
             @LoginMember Long memberId,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return ApiResponse.success(transactionService.getDaily(memberId, date));
+            @RequestParam int year,
+            @RequestParam int month) {
+        return ApiResponse.success(transactionService.getMonthly(memberId, YearMonth.of(year, month)));
     }
 }

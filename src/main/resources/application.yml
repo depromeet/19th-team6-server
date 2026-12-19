@@ -3,7 +3,7 @@ spring:
     name: demo
   jpa:
     hibernate:
-      ddl-auto: create
+      ddl-auto: update
 
 server:
   forward-headers-strategy: framework

@@ -1,10 +1,10 @@
 package com.example.demo.service.transaction;
 
-import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.entity.member.Member;
-import com.example.demo.entity.transaction.DailySummary;
+import com.example.demo.entity.transaction.MonthlySummary;
 import com.example.demo.entity.transaction.Transaction;
 import com.example.demo.entity.transaction.TransactionCategory;
 import com.example.demo.entity.transaction.TransactionType;
@@ -12,9 +12,10 @@ import com.example.demo.exception.transaction.TransactionErrorCode;
 import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.repository.member.MemberRepository;
-import com.example.demo.repository.transaction.DailySummaryRepository;
+import com.example.demo.repository.transaction.MonthlySummaryRepository;
 import com.example.demo.repository.transaction.TransactionRepository;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TransactionService {
 
     private final TransactionRepository transactionRepository;
-    private final DailySummaryRepository dailySummaryRepository;
+    private final MonthlySummaryRepository monthlySummaryRepository;
     private final MemberRepository memberRepository;
     private final CategoryService categoryService;
     private final SummaryService summaryService;
@@ -87,16 +88,18 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public DailyTransactionsResponse getDaily(Long memberId, LocalDate date) {
+    public MonthlyTransactionsResponse getMonthly(Long memberId, YearMonth yearMonth) {
+        LocalDate start = yearMonth.atDay(1);
+        LocalDate end = yearMonth.atEndOfMonth();
         List<TransactionResponse> transactions = transactionRepository
-                .findAllByMemberIdAndDateOrderByIdDesc(memberId, date).stream()
+                .findAllByMemberIdAndDateBetweenOrderByDateDescIdDesc(memberId, start, end).stream()
                 .map(TransactionResponse::from)
                 .toList();
-        Optional<DailySummary> summary = dailySummaryRepository.findByMemberIdAndDate(memberId, date);
-        return new DailyTransactionsResponse(
-                date,
-                summary.map(DailySummary::getExpense).orElse(0L),
-                summary.map(DailySummary::getIncome).orElse(0L),
+        Optional<MonthlySummary> summary = monthlySummaryRepository.findByMemberIdAndMonth(memberId, start);
+        return new MonthlyTransactionsResponse(
+                yearMonth,
+                summary.map(MonthlySummary::getTotalExpense).orElse(0L),
+                summary.map(MonthlySummary::getTotalIncome).orElse(0L),
                 transactions
         );
     }

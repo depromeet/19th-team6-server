@@ -12,7 +12,8 @@ import org.springframework.data.repository.query.Param;
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
 
     @EntityGraph(attributePaths = "category")
-    List<Transaction> findAllByMemberIdAndDateOrderByIdDesc(Long memberId, LocalDate date);
+    List<Transaction> findAllByMemberIdAndDateBetweenOrderByDateDescIdDesc(Long memberId, LocalDate start,
+                                                                           LocalDate end);
 
     /** 월말결산: 기간 내 지출을 카테고리별로 합산 (금액 큰 순) */
     @Query("""

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.example.demo.dto.transaction.CategoryCreateRequest;
 import com.example.demo.dto.transaction.CategoryListResponse;
 import com.example.demo.dto.transaction.CategoryResponse;
-import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.FavoriteCreateRequest;
 import com.example.demo.dto.transaction.FavoriteResponse;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse;
@@ -144,10 +144,10 @@ class LedgerSummaryJpaTest {
         assertDaily(DEC_19, 10000, 0);
         assertMonthly(YearMonth.of(2026, 12), 20000, 300000);
 
-        DailyTransactionsResponse daily = transactionService.getDaily(memberId, DEC_18);
-        assertThat(daily.totalExpense()).isEqualTo(10000);
-        assertThat(daily.totalIncome()).isEqualTo(300000);
-        assertThat(daily.transactions()).hasSize(3);
+        MonthlyTransactionsResponse monthly = transactionService.getMonthly(memberId, YearMonth.of(2026, 12));
+        assertThat(monthly.totalExpense()).isEqualTo(20000);
+        assertThat(monthly.totalIncome()).isEqualTo(300000);
+        assertThat(monthly.transactions()).hasSize(4);
     }
 
     @Test
@@ -189,7 +189,7 @@ class LedgerSummaryJpaTest {
 
         assertDaily(DEC_18, 3000, 0);
         assertMonthly(YearMonth.of(2026, 12), 3000, 0);
-        assertThat(transactionService.getDaily(memberId, DEC_18).transactions())
+        assertThat(transactionService.getMonthly(memberId, YearMonth.of(2026, 12)).transactions())
                 .extracting(TransactionResponse::amount).containsExactly(3000);
     }
 
@@ -201,7 +201,7 @@ class LedgerSummaryJpaTest {
 
         categoryService.delete(memberId, custom.id());
 
-        assertThat(transactionService.getDaily(memberId, DEC_18).transactions())
+        assertThat(transactionService.getMonthly(memberId, YearMonth.of(2026, 12)).transactions())
                 .extracting(TransactionResponse::categoryId).containsExactly(expenseFallbackId);
         assertThat(categoryService.getCategories(memberId).expense())
                 .extracting(CategoryResponse::name).doesNotContain("데이트");
