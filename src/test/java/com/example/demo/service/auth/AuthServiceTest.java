@@ -10,6 +10,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.example.demo.client.apple.AppleTokenVerifier;
 import com.example.demo.client.kakao.KakaoApiClient;
 import com.example.demo.client.kakao.KakaoUserResponse;
 import com.example.demo.client.kakao.KakaoUserResponse.KakaoAccount;
@@ -49,6 +50,9 @@ class AuthServiceTest {
     private KakaoApiClient kakaoApiClient;
 
     @Mock
+    private AppleTokenVerifier appleTokenVerifier;
+
+    @Mock
     private MemberRepository memberRepository;
 
     @Mock
@@ -62,7 +66,7 @@ class AuthServiceTest {
         jwtProvider = new JwtProvider(new JwtProperties(
                 "test-only-dummy-jwt-secret-not-for-production-0123456789",
                 Duration.ofHours(1), Duration.ofDays(14)));
-        authService = new AuthService(kakaoApiClient,
+        authService = new AuthService(kakaoApiClient, appleTokenVerifier,
                 new MemberAuthService(memberRepository, refreshTokenRepository, jwtProvider));
     }
 
@@ -180,6 +184,48 @@ class AuthServiceTest {
             assertThatThrownBy(() -> authService.kakaoLogin(KAKAO_ACCESS_TOKEN))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(AuthErrorCode.INVALID_KAKAO_TOKEN);
+            verify(memberRepository, never()).findByProviderAndProviderId(any(), any());
+        }
+    }
+
+    @Nested
+    class 애플_로그인 {
+
+        private static final String IDENTITY_TOKEN = "apple.identity.token";
+        private static final String APPLE_SUB = "001234.abcdef.0123";
+
+        @Test
+        void 신규_회원이면_sub를_providerId로_기본_닉네임으로_가입시킨다() {
+            given(appleTokenVerifier.verify(IDENTITY_TOKEN)).willReturn(APPLE_SUB);
+            given(memberRepository.findByProviderAndProviderId(Provider.APPLE, APPLE_SUB))
+                    .willReturn(Optional.empty());
+            given(memberRepository.save(any(Member.class))).willAnswer(invocation -> {
+                Member saved = invocation.getArgument(0);
+                ReflectionTestUtils.setField(saved, "id", MEMBER_ID);
+                return saved;
+            });
+            given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
+
+            LoginResponse response = authService.appleLogin(IDENTITY_TOKEN);
+
+            assertThat(response.isNewMember()).isTrue();
+            assertThat(jwtProvider.getMemberIdFromAccessToken(response.accessToken())).contains(MEMBER_ID);
+            ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
+            verify(memberRepository).save(captor.capture());
+            assertThat(captor.getValue().getProvider()).isEqualTo(Provider.APPLE);
+            assertThat(captor.getValue().getProviderId()).isEqualTo(APPLE_SUB);
+            assertThat(captor.getValue().getNickname()).matches("사용자\\d{4}");
+            assertThat(captor.getValue().getProfileImageUrl()).isNull();
+        }
+
+        @Test
+        void 애플_토큰이_유효하지_않으면_예외가_발생하고_회원을_조회하지_않는다() {
+            given(appleTokenVerifier.verify(IDENTITY_TOKEN))
+                    .willThrow(new BusinessException(AuthErrorCode.INVALID_APPLE_TOKEN));
+
+            assertThatThrownBy(() -> authService.appleLogin(IDENTITY_TOKEN))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(AuthErrorCode.INVALID_APPLE_TOKEN);
             verify(memberRepository, never()).findByProviderAndProviderId(any(), any());
         }
     }

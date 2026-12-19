@@ -1,5 +1,6 @@
 package com.example.demo.controller.auth;
 
+import com.example.demo.dto.auth.AppleLoginRequest;
 import com.example.demo.dto.auth.KakaoLoginRequest;
 import com.example.demo.dto.auth.LoginResponse;
 import com.example.demo.dto.auth.ReissueRequest;
@@ -24,6 +25,12 @@ public class AuthController implements AuthApi {
     @Override
     public ApiResponse<LoginResponse> kakaoLogin(@Valid @RequestBody KakaoLoginRequest request) {
         return ApiResponse.success(authService.kakaoLogin(request.accessToken()));
+    }
+
+    @PostMapping("/apple")
+    @Override
+    public ApiResponse<LoginResponse> appleLogin(@Valid @RequestBody AppleLoginRequest request) {
+        return ApiResponse.success(authService.appleLogin(request.identityToken()));
     }
 
     @PostMapping("/reissue")

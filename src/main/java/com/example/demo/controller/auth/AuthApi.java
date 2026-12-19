@@ -1,5 +1,6 @@
 package com.example.demo.controller.auth;
 
+import com.example.demo.dto.auth.AppleLoginRequest;
 import com.example.demo.dto.auth.KakaoLoginRequest;
 import com.example.demo.dto.auth.LoginResponse;
 import com.example.demo.dto.auth.ReissueRequest;
@@ -34,6 +35,26 @@ public interface AuthApi {
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     ApiResponse<LoginResponse> kakaoLogin(KakaoLoginRequest request);
+
+    @Operation(
+            summary = "애플 로그인",
+            description = """
+                    iOS Sign in with Apple 로 받은 identityToken(JWT) 으로 로그인합니다.
+                    서버가 Apple 공개키로 서명과 iss / aud / exp 를 검증합니다.
+                    가입되지 않은 애플 계정이면 기본 닉네임으로 자동 회원가입되며 isNewMember=true 를 반환합니다.
+                    """
+    )
+    @SecurityRequirements
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "로그인 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 요청 값 누락",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "A008 유효하지 않은 애플 토큰",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "A009 애플 서버 통신 오류",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    ApiResponse<LoginResponse> appleLogin(AppleLoginRequest request);
 
     @Operation(
             summary = "토큰 재발급",
