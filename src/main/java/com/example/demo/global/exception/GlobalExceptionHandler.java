@@ -1,5 +1,6 @@
 package com.example.demo.global.exception;
 
+import java.time.DateTimeException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +36,9 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(CommonErrorCode.INVALID_INPUT_VALUE, message));
     }
 
-    /** 쿼리 파라미터 누락 / 형식 오류(?date=abc), JSON 파싱 실패 · 잘못된 enum 값 → 400 */
+    /** 쿼리 파라미터 누락 / 형식 오류(?date=abc, ?month=13), JSON 파싱 실패 · 잘못된 enum 값 → 400 */
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,
-            HttpMessageNotReadableException.class})
+            HttpMessageNotReadableException.class, DateTimeException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception e) {
         log.warn("Bad request: {}", e.getClass().getSimpleName());
         return ResponseEntity.status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())

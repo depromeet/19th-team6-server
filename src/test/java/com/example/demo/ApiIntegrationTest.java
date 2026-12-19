@@ -14,7 +14,6 @@ import com.example.demo.repository.member.MemberRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,7 +117,9 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.length()").value(2));
 
         // daily_summary / monthly_summary 가 트랜잭션 생성에 맞춰 정확히 갱신되는지 검증 (summary_month 컬럼 회귀 테스트)
-        mockMvc.perform(get("/api/v1/transactions").param("yearMonth", YearMonth.from(date).toString())
+        mockMvc.perform(get("/api/v1/transactions")
+                        .param("year", String.valueOf(date.getYear()))
+                        .param("month", String.valueOf(date.getMonthValue()))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(8500))

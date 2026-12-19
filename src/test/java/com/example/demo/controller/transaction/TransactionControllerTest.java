@@ -156,17 +156,17 @@ class TransactionControllerTest {
         given(transactionService.getMonthly(MEMBER_ID, december))
                 .willReturn(new MonthlyTransactionsResponse(december, 8000, 0, List.of()));
 
-        mockMvc.perform(auth(get("/api/v1/transactions")).param("yearMonth", "2026-12"))
+        mockMvc.perform(auth(get("/api/v1/transactions")).param("year", "2026").param("month", "12"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalExpense").value(8000));
     }
 
     @Test
-    void yearMonth가_없거나_형식이_틀리면_400() throws Exception {
+    void year나_month가_없거나_범위를_벗어나면_400() throws Exception {
         mockMvc.perform(auth(get("/api/v1/transactions")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
-        mockMvc.perform(auth(get("/api/v1/transactions")).param("yearMonth", "2026-13"))
+        mockMvc.perform(auth(get("/api/v1/transactions")).param("year", "2026").param("month", "13"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
     }

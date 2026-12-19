@@ -70,7 +70,8 @@ public class TransactionController implements TransactionApi {
     @Override
     public ApiResponse<MonthlyTransactionsResponse> getMonthlyTransactions(
             @LoginMember Long memberId,
-            @RequestParam YearMonth yearMonth) {
-        return ApiResponse.success(transactionService.getMonthly(memberId, yearMonth));
+            @RequestParam int year,
+            @RequestParam int month) {
+        return ApiResponse.success(transactionService.getMonthly(memberId, YearMonth.of(year, month)));
     }
 }
