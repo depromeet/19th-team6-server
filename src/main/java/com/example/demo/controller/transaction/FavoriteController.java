@@ -3,7 +3,6 @@ package com.example.demo.controller.transaction;
 import com.example.demo.dto.transaction.FavoriteCreateRequest;
 import com.example.demo.dto.transaction.FavoriteListResponse;
 import com.example.demo.dto.transaction.FavoriteResponse;
-import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.global.response.ApiResponse;
 import com.example.demo.global.security.LoginMember;
 import com.example.demo.service.transaction.FavoriteService;
@@ -42,11 +41,5 @@ public class FavoriteController implements FavoriteApi {
     public ApiResponse<Void> deleteFavorite(@LoginMember Long memberId, @PathVariable Long favoriteId) {
         favoriteService.delete(memberId, favoriteId);
         return ApiResponse.success();
-    }
-
-    @PostMapping("/{favoriteId}/transactions")
-    @Override
-    public ApiResponse<TransactionResponse> recordFavorite(@LoginMember Long memberId, @PathVariable Long favoriteId) {
-        return ApiResponse.success(favoriteService.record(memberId, favoriteId));
     }
 }

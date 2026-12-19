@@ -25,6 +25,7 @@ import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.security.jwt.JwtAuthenticationEntryPoint;
 import com.example.demo.global.security.jwt.JwtProperties;
 import com.example.demo.global.security.jwt.JwtProvider;
+import com.example.demo.service.transaction.FavoriteService;
 import com.example.demo.service.transaction.TransactionService;
 import java.time.LocalDate;
 import java.util.List;
@@ -58,6 +59,8 @@ class TransactionControllerTest {
 
     @MockitoBean
     private TransactionService transactionService;
+    @MockitoBean
+    private FavoriteService favoriteService;
 
     @Test
     void 토큰이_없으면_401() throws Exception {
@@ -164,6 +167,28 @@ class TransactionControllerTest {
         mockMvc.perform(auth(get("/api/v1/transactions")).param("date", "2026-13-40"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
+    }
+
+    @Test
+    void 즐겨찾기로_거래_내역_기록() throws Exception {
+        given(favoriteService.record(MEMBER_ID, 50L)).willReturn(
+                new TransactionResponse(200L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500, DEC_18));
+
+        mockMvc.perform(auth(post("/api/v1/transactions/from-favorite/50")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(200))
+                .andExpect(jsonPath("$.data.date").value("2026-12-18"));
+        verify(favoriteService).record(MEMBER_ID, 50L);
+    }
+
+    @Test
+    void 다른_회원의_즐겨찾기로_기록하면_403_T008() throws Exception {
+        given(favoriteService.record(MEMBER_ID, 50L))
+                .willThrow(new BusinessException(TransactionErrorCode.FAVORITE_ACCESS_DENIED));
+
+        mockMvc.perform(auth(post("/api/v1/transactions/from-favorite/50")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("T008"));
     }
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder builder) {

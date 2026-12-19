@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.demo.dto.transaction.FavoriteCreateRequest;
 import com.example.demo.dto.transaction.FavoriteListResponse;
 import com.example.demo.dto.transaction.FavoriteResponse;
-import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.entity.transaction.TransactionType;
 import com.example.demo.exception.transaction.TransactionErrorCode;
 import com.example.demo.global.config.OpenApiConfig;
@@ -25,7 +24,6 @@ import com.example.demo.global.security.jwt.JwtAuthenticationEntryPoint;
 import com.example.demo.global.security.jwt.JwtProperties;
 import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.service.transaction.FavoriteService;
-import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,17 +98,6 @@ class FavoriteControllerTest {
         mockMvc.perform(auth(post("/api/v1/favorites")).content("{\"categoryId\":1,\"content\":\"학식\",\"amount\":5500}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("T009"));
-    }
-
-    @Test
-    void 즐겨찾기로_바로_기록() throws Exception {
-        given(favoriteService.record(MEMBER_ID, 50L)).willReturn(new TransactionResponse(
-                200L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500, LocalDate.of(2026, 12, 18)));
-
-        mockMvc.perform(auth(post("/api/v1/favorites/50/transactions")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(200))
-                .andExpect(jsonPath("$.data.date").value("2026-12-18"));
     }
 
     @Test

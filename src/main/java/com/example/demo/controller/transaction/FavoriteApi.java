@@ -3,7 +3,6 @@ package com.example.demo.controller.transaction;
 import com.example.demo.dto.transaction.FavoriteCreateRequest;
 import com.example.demo.dto.transaction.FavoriteListResponse;
 import com.example.demo.dto.transaction.FavoriteResponse;
-import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.global.exception.ErrorResponse;
 import com.example.demo.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,14 +44,4 @@ public interface FavoriteApi {
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     ApiResponse<Void> deleteFavorite(Long memberId, Long favoriteId);
-
-    @Operation(summary = "즐겨찾기로 바로 기록", description = "즐겨찾기 내용 그대로 오늘(한국 시간) 날짜에 내역을 등록합니다. 합계도 함께 갱신됩니다.")
-    @ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "기록 성공"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "T008 다른 회원의 즐겨찾기",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "T007 존재하지 않는 즐겨찾기",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
-    ApiResponse<TransactionResponse> recordFavorite(Long memberId, Long favoriteId);
 }
