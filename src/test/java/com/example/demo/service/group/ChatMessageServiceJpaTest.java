@@ -39,7 +39,8 @@ import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.global.exception.ErrorCode;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.service.group.event.ChatEventPublisher;
-import com.example.demo.service.group.event.ChatMessageCreatedEvent;
+import com.example.demo.service.group.event.ChatEvent;
+import com.example.demo.service.group.event.ChatEventType;
 import com.example.demo.service.group.event.ChatMessageEventRelay;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -84,10 +85,14 @@ class ChatMessageServiceJpaTest {
 
     /** 커밋 후 호출된 이벤트를 모은다 */
     static class RecordingChatEventPublisher implements ChatEventPublisher {
-        final List<ChatMessageCreatedEvent> events = new CopyOnWriteArrayList<>();
+        final List<ChatEvent> events = new CopyOnWriteArrayList<>();
+        volatile boolean failing;
 
         @Override
-        public void publishMessageCreated(ChatMessageCreatedEvent event) {
+        public void publish(ChatEvent event) {
+            if (failing) {
+                throw new IllegalStateException("발행 장애");
+            }
             events.add(event);
         }
     }
@@ -177,9 +182,21 @@ class ChatMessageServiceJpaTest {
         assertThat(text.sender().memberId()).isEqualTo(ownerId);
         assertThat(image.imageUrl()).isEqualTo("https://img/1.png");
         assertThat(image.content()).isNull();
-        assertThat(eventPublisher.events).extracting(ChatMessageCreatedEvent::messageId)
-                .containsExactly(text.id(), image.id());
-        assertThat(eventPublisher.events).allSatisfy(event -> assertThat(event.groupId()).isEqualTo(groupId));
+        assertThat(eventPublisher.events).containsExactly(ChatEvent.message(groupId, text.id()),
+                ChatEvent.message(groupId, image.id()));
+    }
+
+    @Test
+    void 커밋_후_발행이_실패해도_전송은_성공한다() {
+        eventPublisher.failing = true;
+        try {
+            ChatMessageResponse sent = chatService.send(groupId, ownerId, text("장애 중에도"));
+
+            assertThat(sent.content()).isEqualTo("장애 중에도");
+            assertThat(count("select count(*) from chat_message where content = '장애 중에도'")).isEqualTo(1);
+        } finally {
+            eventPublisher.failing = false;
+        }
     }
 
     @Test
@@ -363,8 +380,10 @@ class ChatMessageServiceJpaTest {
         assertThat(itemIds(responses.get(1).message())).containsExactlyInAnyOrder(t1, t3);
         assertThat(count("select count(*) from chat_message where type = 'TRANSACTION'")).isEqualTo(2);
         assertThat(count("select count(*) from chat_message_transaction")).isEqualTo(4);
-        assertThat(eventPublisher.events).filteredOn(event -> event.type() == MessageType.TRANSACTION)
-                .extracting(ChatMessageCreatedEvent::groupId).containsExactly(groupId, group2);
+        List<Long> cardIds = responses.stream().map(response -> response.message().id()).toList();
+        assertThat(eventPublisher.events).filteredOn(event -> cardIds.contains(event.id()))
+                .allSatisfy(event -> assertThat(event.type()).isEqualTo(ChatEventType.MESSAGE))
+                .extracting(ChatEvent::groupId).containsExactly(groupId, group2);
     }
 
     @Test

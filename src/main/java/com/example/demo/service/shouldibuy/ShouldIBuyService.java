@@ -40,6 +40,7 @@ import com.example.demo.repository.shouldibuy.ShouldIBuyShareRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
 import com.example.demo.service.group.ChatMessageRecorder;
 import com.example.demo.service.group.GroupMemberValidator;
+import com.example.demo.service.group.event.ShouldIBuyUpdatedEvent;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -54,6 +55,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +64,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *     <li>접근: 작성자, 또는 글이 올라온 그룹의 현재 멤버. 아니면 403.</li>
  *     <li>투표 / 취소 / 결정 / 수정 / 삭제는 Post 를 PESSIMISTIC_WRITE 로 잠그고 검사한 뒤 처리한다.</li>
+ *     <li>투표 / 취소 / 결정 / 수정 / 삭제로 바뀌면 공유된 그룹마다 커밋 후 SHOULD_I_BUY_UPDATED 를 실시간으로 보낸다.</li>
  *     <li>시각은 주입받은 Clock(Asia/Seoul) 기준. 엔티티 검증 예외는 {@link EntityGuard} 로 BusinessException 으로 바꾼다.</li>
  * </ul>
  */
@@ -82,6 +85,7 @@ public class ShouldIBuyService {
     private final ShouldIBuyAssembler assembler;
     private final ShouldIBuyAccessValidator accessValidator;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 작성. 올린 그룹마다 SHOULD_I_BUY 채팅 카드를 같은 트랜잭션에서 저장한다. */
     public ShouldIBuyDetailResponse create(Long memberId, ShouldIBuyCreateRequest request) {
@@ -183,12 +187,16 @@ public class ShouldIBuyService {
                 .collect(Collectors.toSet());
         Set<Long> requestedGroupIds = new LinkedHashSet<>(request.groupIds());
 
+        // 수정 전 공유 그룹 전부 (빠지는 그룹 · 작성자가 나간 그룹 포함) + 새로 추가되는 그룹
+        Set<Long> notifyGroupIds = shares.stream().map(share -> share.getGroup().getId())
+                .collect(Collectors.toCollection(HashSet::new));
         if (post.hasVotes()) {
             validateLockedFieldsUnchanged(request, products, currentGroupIds, requestedGroupIds);
             guard(() -> post.updateText(request.title(), request.content()));
             for (ShouldIBuyProductUpdateRequest item : request.products()) {
                 guard(() -> products.get(item.productId()).updateLink(item.linkUrl()));
             }
+            publishUpdated(postId, notifyGroupIds);
             return getDetail(postId, memberId);
         }
 
@@ -204,13 +212,18 @@ public class ShouldIBuyService {
                 .filter(share -> !requestedGroupIds.contains(share.getGroup().getId()))
                 .forEach(shareRepository::delete);
         share(post, post.getAuthor(), addedGroups);
+        addedGroups.forEach(group -> notifyGroupIds.add(group.getId()));
+        publishUpdated(postId, notifyGroupIds);
         return getDetail(postId, memberId);
     }
 
     /** 삭제 (작성자만). 글이 올라온 모든 방에서 보이지 않게 된다. */
     public void delete(Long postId, Long memberId) {
         ShouldIBuyPost post = getLockedPostForAuthor(postId, memberId);
+        // 삭제 후에는 @SQLRestriction 때문에 공유 조회에서 빠지므로 먼저 구한다
+        List<Long> groupIds = shareRepository.findGroupIdsByPostId(postId);
         post.delete(now());
+        publishUpdated(postId, groupIds);
     }
 
     /** 투표 또는 재투표. 같은 값으로 다시 보내면 아무것도 바뀌지 않는다. */
@@ -242,6 +255,7 @@ public class ShouldIBuyService {
                     : ShouldIBuyVote.buyOrNot(post, member, type, now)));
             counts.add(voteType, product, 1);
             counts.total = 1;
+            publishUpdated(postId);
         } else {
             ShouldIBuyVote vote = existing.get();
             VoteType oldType = vote.getVoteType();
@@ -252,6 +266,7 @@ public class ShouldIBuyService {
             if (changed) {
                 counts.add(oldType, oldProduct, -1);
                 counts.add(voteType, product, 1);
+                publishUpdated(postId);
             }
         }
         counts.apply(postId);
@@ -267,6 +282,7 @@ public class ShouldIBuyService {
             counts.total = -1;
             voteRepository.delete(vote);
             counts.apply(postId);
+            publishUpdated(postId);
         });
         return getDetail(postId, memberId);
     }
@@ -296,7 +312,21 @@ public class ShouldIBuyService {
         }
         ShouldIBuyProduct product = purchased;
         guard(() -> post.close(request.outcome().toDecision(), product, request.message(), now()));
+        publishUpdated(postId);
         return getDetail(postId, memberId);
+    }
+
+    // ---- 실시간 ----
+
+    /** 지금 공유된 모든 그룹에 커밋 후 SHOULD_I_BUY_UPDATED */
+    private void publishUpdated(Long postId) {
+        publishUpdated(postId, shareRepository.findGroupIdsByPostId(postId));
+    }
+
+    private void publishUpdated(Long postId, Collection<Long> groupIds) {
+        if (!groupIds.isEmpty()) {
+            eventPublisher.publishEvent(new ShouldIBuyUpdatedEvent(postId, Set.copyOf(groupIds)));
+        }
     }
 
     // ---- 검사 ----

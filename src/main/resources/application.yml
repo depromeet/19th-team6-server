@@ -4,6 +4,24 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+  kafka:
+    # CHAT_BROKER=kafka 일 때만 연결한다. 브로커가 꺼져 있어도 기동하고, 켜지면 다시 연결한다.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        # 브로커가 없을 때 전송 스레드가 오래 막히지 않게
+        max.block.ms: 3000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    admin:
+      # 기동 시 토픽 생성은 끄고 ChatKafkaTopicConfig 가 기동 후 별도 스레드에서 재시도한다 (브로커가 꺼져 있어도 기동)
+      auto-create: false
+      fail-fast: false
+      operation-timeout: 5s
+      close-timeout: 2s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
 
 server:
   forward-headers-strategy: framework
@@ -25,3 +43,18 @@ apple:
   keys-uri: https://appleid.apple.com/auth/keys
   connect-timeout: 3s
   read-timeout: 5s
+
+chat:
+  # memory(기본, 카프카 없이 서버 1대) | kafka
+  broker: ${CHAT_BROKER:memory}
+  publisher:
+    workers: 4
+    queue-capacity: 1000
+  kafka:
+    topic: chat-message
+    partitions: 3
+    replicas: 1
+  websocket:
+    ping-interval: 30s
+    send-time-limit-ms: 5000
+    buffer-size-limit: 262144

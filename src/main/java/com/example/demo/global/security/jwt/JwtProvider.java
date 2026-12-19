@@ -73,7 +73,22 @@ public class JwtProvider {
                 .compact();
     }
 
+    /**
+     * 유효한 Access Token 이면 memberId 와 만료 시각 (웹소켓 연결을 만료 시각에 끊는 데 쓴다).
+     */
+    public Optional<AccessToken> parseAccessToken(String token) {
+        return parse(token, TokenType.ACCESS)
+                .map(claims -> new AccessToken(Long.valueOf(claims.getSubject()), claims.getExpiration().toInstant()));
+    }
+
+    public record AccessToken(Long memberId, Instant expiresAt) {
+    }
+
     private Optional<Long> getMemberId(String token, TokenType expectedType) {
+        return parse(token, expectedType).map(claims -> Long.valueOf(claims.getSubject()));
+    }
+
+    private Optional<Claims> parse(String token, TokenType expectedType) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(secretKey)
@@ -84,7 +99,8 @@ public class JwtProvider {
             if (!expectedType.name().equals(claims.get(TOKEN_TYPE_CLAIM, String.class))) {
                 return Optional.empty();
             }
-            return Optional.of(Long.valueOf(claims.getSubject()));
+            Long.valueOf(claims.getSubject()); // subject 가 숫자가 아니면 NumberFormatException → empty
+            return Optional.of(claims);
         } catch (JwtException | IllegalArgumentException e) {
             log.debug("Invalid JWT: {}", e.getMessage());
             return Optional.empty();

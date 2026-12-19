@@ -16,7 +16,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Tag(name = "Chat", description = "그룹 채팅 API (전송 / 조회 / 읽음 / 소비 공유 / 월말결산 공유). 그룹 멤버만 이용할 수 있습니다.")
+@Tag(name = "Chat", description = """
+        그룹 채팅 API (전송 / 조회 / 읽음 / 소비 공유 / 월말결산 공유). 그룹 멤버만 이용할 수 있습니다.
+
+        **실시간 수신 (WebSocket `/ws`)**: STOMP 없는 기본 WebSocket 이고 서버 → 앱 방향만 씁니다.
+        - 연결: `Authorization: Bearer {accessToken}` 헤더 필수 (쿼리 파라미터 토큰은 받지 않음). 실패하면 핸드셰이크 401.
+        - 토큰이 만료되면 서버가 close 코드 4401 로 끊습니다. 토큰을 갱신하고 다시 연결해 주세요.
+        - 여러 기기 동시 연결 가능. 서버가 30초마다 ping 을 보내고, pong 이 없거나 너무 느린 연결은 끊습니다.
+        - 메시지 형식: `{"type": "MESSAGE" | "SHOULD_I_BUY_UPDATED", "groupId": 1, "data": {...}}`
+          - MESSAGE: data 는 메시지 조회 API 의 항목과 같고 isMine 은 받는 사람 기준입니다.
+          - SHOULD_I_BUY_UPDATED: data 는 `{"shouldIBuyId": 3}` 입니다 (투표 / 취소 / 결정 / 수정 / 삭제). 필요하면 상세를 다시 조회해 주세요.
+        - 실시간 전송은 보장되지 않습니다 (서버 큐가 가득 차 버려지거나, 연결이 끊긴 사이의 메시지).
+          다시 연결하거나 화면에 들어올 때 마지막으로 받은 id 로 `GET /messages?afterId=` 를 호출해 빠진 메시지를 채워 주세요.
+        """)
 public interface ChatApi {
 
     @Operation(summary = "메시지 보내기", description = "TEXT 는 content(1~1000자)만, IMAGE 는 imageUrl(http(s), 500자)만 보냅니다.")
@@ -55,6 +67,7 @@ public interface ChatApi {
             결과는 항상 오래된 순입니다. beforeId: 그보다 오래된 size 개, afterId: 그 이후 size 개, 둘 다 없으면 최신 size 개.
             beforeId 와 afterId 를 함께 주면 400, size 는 1~100 (기본 50). 가입(재가입)한 뒤의 메시지만 보입니다.
             hasMore 는 조회한 방향에 메시지가 더 있는지입니다.
+            실시간(/ws)으로 받지 못한 메시지(서버 큐가 가득 차 버려졌거나 연결이 끊긴 사이)는 마지막으로 받은 id 를 afterId 로 조회해 채웁니다.
             """)
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
