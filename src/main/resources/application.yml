@@ -1,6 +1,9 @@
 spring:
   application:
     name: demo
+  jpa:
+    hibernate:
+      ddl-auto: create
 
 server:
   forward-headers-strategy: framework
