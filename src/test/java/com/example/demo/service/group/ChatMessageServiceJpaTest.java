@@ -12,6 +12,8 @@ import com.example.demo.dto.group.GroupFilter;
 import com.example.demo.dto.group.GroupSummaryResponse;
 import com.example.demo.dto.group.ReadResponse;
 import com.example.demo.dto.group.SharedTransactionResponse;
+import com.example.demo.dto.group.ShouldIBuyCardProductResponse;
+import com.example.demo.dto.group.ShouldIBuyCardResponse;
 import com.example.demo.dto.group.TransactionShareRequest;
 import com.example.demo.dto.group.TransactionShareResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyState;
@@ -20,6 +22,7 @@ import com.example.demo.entity.group.GroupRoom;
 import com.example.demo.entity.group.MessageType;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.member.Provider;
+import com.example.demo.entity.shouldibuy.ShouldIBuyDecision;
 import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.entity.shouldibuy.ShouldIBuyProduct;
 import com.example.demo.entity.shouldibuy.ShouldIBuyShare;
@@ -153,6 +156,7 @@ class ChatMessageServiceJpaTest {
 
     @AfterEach
     void tearDown() {
+        jdbcTemplate.update("update should_i_buy_post set purchased_product_id = null");
         for (String table : List.of("chat_message_transaction", "should_i_buy_share", "chat_message",
                 "should_i_buy_product_image", "should_i_buy_product", "should_i_buy_post", "transactions",
                 "monthly_summary", "transaction_category", "group_member", "group_room", "member")) {
@@ -415,7 +419,13 @@ class ChatMessageServiceJpaTest {
         assertThat(card.shouldIBuy().title()).isEqualTo("에어팟 살까");
         assertThat(card.shouldIBuy().voteCount()).isEqualTo(3);
         assertThat(card.shouldIBuy().status()).isEqualTo(ShouldIBuyState.OPEN);
-        assertThat(card.shouldIBuy().thumbnailUrl()).isEqualTo("https://img/airpods.png");
+        assertThat(card.shouldIBuy().purchasedProductId()).isNull();
+        assertThat(card.shouldIBuy().closedAt()).isNull();
+        assertThat(card.shouldIBuy().products()).singleElement().satisfies(product -> {
+            assertThat(product.name()).isNull();
+            assertThat(product.price()).isEqualTo(1000);
+            assertThat(product.thumbnailUrl()).isEqualTo("https://img/airpods.png");
+        });
         assertThat(preview(friendId)).isEqualTo("에어팟 살까");
 
         jdbcTemplate.update("update should_i_buy_post set deleted_at = ? where id = ?", LocalDateTime.now(), postId);
@@ -423,8 +433,38 @@ class ChatMessageServiceJpaTest {
         assertThat(deleted.shouldIBuy().deleted()).isTrue();
         assertThat(deleted.shouldIBuy().id()).isEqualTo(postId);
         assertThat(deleted.shouldIBuy().title()).isNull();
-        assertThat(deleted.shouldIBuy().thumbnailUrl()).isNull();
+        assertThat(deleted.shouldIBuy().products()).isEmpty();
         assertThat(preview(friendId)).isNull();
+    }
+
+    @Test
+    void 뭐살까_카드는_상품_2개를_순서대로_주고_결정하면_산_상품과_결정_시각이_채워진다() {
+        LocalDateTime closedAt = LocalDateTime.of(2026, 12, 18, 13, 0);
+        Long productB = tx.execute(status -> {
+            Member author = em.find(Member.class, ownerId);
+            GroupRoom group = em.find(GroupRoom.class, groupId);
+            ShouldIBuyPost post = ShouldIBuyPost.builder().author(author).type(ShouldIBuyType.CHOICE)
+                    .title("뭐 살까").closesAt(LocalDateTime.of(2026, 12, 19, 12, 0)).build();
+            em.persist(post);
+            em.persist(ShouldIBuyProduct.create(post, "A 화이트", 1000, null, List.of("https://img/a1", "https://img/a2"), 0));
+            ShouldIBuyProduct b = ShouldIBuyProduct.create(post, "B 블랙", 2000, null, List.of(), 1);
+            em.persist(b);
+            em.persist(ShouldIBuyShare.create(post, group));
+            em.persist(ChatMessage.shareShouldIBuyPost(group, author, post));
+            em.flush();
+            post.close(ShouldIBuyDecision.BUY, b, null, closedAt);
+            return b.getId();
+        });
+
+        ShouldIBuyCardResponse card = lastMessage(friendId).shouldIBuy();
+
+        assertThat(card.products()).extracting(ShouldIBuyCardProductResponse::name).containsExactly("A 화이트", "B 블랙");
+        assertThat(card.products()).extracting(ShouldIBuyCardProductResponse::price).containsExactly(1000, 2000);
+        assertThat(card.products()).extracting(ShouldIBuyCardProductResponse::thumbnailUrl)
+                .containsExactly("https://img/a1", null);
+        assertThat(card.status()).isEqualTo(ShouldIBuyState.DECIDED);
+        assertThat(card.purchasedProductId()).isEqualTo(productB);
+        assertThat(card.closedAt()).isEqualTo(closedAt);
     }
 
     @Test

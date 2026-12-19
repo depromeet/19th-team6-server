@@ -4,6 +4,7 @@ import com.example.demo.dto.group.ChatMessageResponse;
 import com.example.demo.dto.group.ChatSenderResponse;
 import com.example.demo.dto.group.MonthlyRecapCardResponse;
 import com.example.demo.dto.group.SharedTransactionResponse;
+import com.example.demo.dto.group.ShouldIBuyCardProductResponse;
 import com.example.demo.dto.group.ShouldIBuyCardResponse;
 import com.example.demo.dto.group.SystemMessageResponse;
 import com.example.demo.dto.group.TransactionCardResponse;
@@ -37,9 +38,9 @@ import org.springframework.stereotype.Component;
  * 채팅 메시지 응답 · 미리보기 조립. 카드는 저장 당시가 아니라 조회 시점 상태로 만든다.
  * <ul>
  *     <li>소비 공유: 남은 내역만 (수정된 값 그대로), 전부 삭제됐으면 deleted=true</li>
- *     <li>살까말까: 지금 상태, 삭제된 글은 deleted=true 로 내용을 비움</li>
+ *     <li>살까말까: 지금 상태와 상품(순서대로, 상품별 첫 사진), 삭제된 글은 deleted=true 로 내용을 비움</li>
  * </ul>
- * 메시지 수와 상관없이 쿼리는 카드 종류별로 한 번씩 (소비 내역 / 살까말까 / 상품 사진).
+ * 메시지 수와 상관없이 쿼리는 카드 종류별로 한 번씩 (소비 내역 / 살까말까 / 상품+사진).
  * 넘기는 메시지는 보낸 사람을 fetch join 해서 가져와야 한다.
  */
 @Component
@@ -125,7 +126,10 @@ public class ChatMessageAssembler {
         }
         return new ShouldIBuyCardResponse(post.getId(), false, post.getType(), post.getTitle(),
                 ShouldIBuyState.of(post, now), post.getVoteCount(), post.getClosesAt(),
-                DecisionOutcome.from(post.getDecision()), cards.thumbnails().get(post.getId()));
+                DecisionOutcome.from(post.getDecision()),
+                post.getPurchasedProduct() == null ? null : post.getPurchasedProduct().getId(),
+                post.getClosedAt(),
+                cards.products().getOrDefault(post.getId(), List.of()));
     }
 
     private static String transactionPreview(List<Transaction> transactions) {
@@ -141,7 +145,7 @@ public class ChatMessageAssembler {
         return message.getShouldIBuyPost().getId();
     }
 
-    private Cards loadCards(List<ChatMessage> messages, boolean withThumbnails) {
+    private Cards loadCards(List<ChatMessage> messages, boolean withProducts) {
         List<Long> transactionMessageIds = messages.stream()
                 .filter(message -> message.getType() == MessageType.TRANSACTION)
                 .map(ChatMessage::getId)
@@ -160,24 +164,24 @@ public class ChatMessageAssembler {
         Map<Long, ShouldIBuyPost> posts = postIds.isEmpty() ? Map.of()
                 : shouldIBuyPostRepository.findAllById(postIds).stream()
                         .collect(Collectors.toMap(ShouldIBuyPost::getId, Function.identity()));
-        Map<Long, String> thumbnails = new HashMap<>();
-        if (withThumbnails && !posts.isEmpty()) {
-            shouldIBuyProductRepository.findAllWithImagesByPostIdIn(posts.keySet()).stream()
-                    .sorted(Comparator.comparingInt(ShouldIBuyProduct::getSortOrder))
-                    .forEach(product -> {
-                        List<String> images = ShouldIBuyProductResponse.imageUrlsOf(product);
-                        if (!images.isEmpty()) {
-                            thumbnails.putIfAbsent(product.getShouldIBuyPost().getId(), images.get(0));
-                        }
-                    });
-        }
-        return new Cards(transactions, posts, thumbnails);
+        Map<Long, List<ShouldIBuyCardProductResponse>> products = !withProducts || posts.isEmpty() ? Map.of()
+                : shouldIBuyProductRepository.findAllWithImagesByPostIdIn(posts.keySet()).stream()
+                        .sorted(Comparator.comparingInt(ShouldIBuyProduct::getSortOrder))
+                        .collect(Collectors.groupingBy(product -> product.getShouldIBuyPost().getId(),
+                                Collectors.mapping(ChatMessageAssembler::toCardProduct, Collectors.toList())));
+        return new Cards(transactions, posts, products);
+    }
+
+    private static ShouldIBuyCardProductResponse toCardProduct(ShouldIBuyProduct product) {
+        List<String> images = ShouldIBuyProductResponse.imageUrlsOf(product);
+        return new ShouldIBuyCardProductResponse(product.getId(), product.getName(), product.getPrice(),
+                images.isEmpty() ? null : images.get(0));
     }
 
     private record Cards(
             Map<Long, List<Transaction>> transactionsByMessage,
             Map<Long, ShouldIBuyPost> posts,
-            Map<Long, String> thumbnails
+            Map<Long, List<ShouldIBuyCardProductResponse>> products
     ) {
         List<Transaction> transactions(Long messageId) {
             return transactionsByMessage.getOrDefault(messageId, List.of());
