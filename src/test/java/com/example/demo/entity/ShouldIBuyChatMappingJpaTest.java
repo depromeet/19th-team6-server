@@ -14,6 +14,7 @@ import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.entity.shouldibuy.ShouldIBuyProduct;
 import com.example.demo.entity.shouldibuy.ShouldIBuyProductImage;
 import com.example.demo.entity.shouldibuy.ShouldIBuyType;
+import com.example.demo.global.config.ClockConfig;
 import com.example.demo.global.config.JpaAuditingConfig;
 import jakarta.persistence.PersistenceException;
 import java.time.LocalDate;
@@ -29,7 +30,7 @@ import org.springframework.context.annotation.Import;
 
 /** 살까말까 상품 · 댓글 사진(cascade), 답글, 투표 스냅샷, 월말결산 메시지가 실제 DB(H2)에 저장되는지 확인한다. */
 @DataJpaTest
-@Import(JpaAuditingConfig.class)
+@Import({JpaAuditingConfig.class, ClockConfig.class})
 class ShouldIBuyChatMappingJpaTest {
 
     @Autowired

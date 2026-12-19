@@ -133,8 +133,9 @@ public class ShouldIBuyComment extends BaseCreatedTimeEntity {
         return comment;
     }
 
-    public void delete() {
-        this.deletedAt = LocalDateTime.now();
+    /** now 는 Clock(Asia/Seoul) 기준 시각 */
+    public void delete(LocalDateTime now) {
+        this.deletedAt = Objects.requireNonNull(now);
     }
 
     public boolean isReply() {
