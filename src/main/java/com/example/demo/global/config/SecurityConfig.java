@@ -25,6 +25,8 @@ public class SecurityConfig {
             "/api/v1/auth/**",
             "/error",
             "/",
+            "/ws",
+            "/ws-test.html",
     };
 
     private final JwtProvider jwtProvider;

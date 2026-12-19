@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>/ws 테스트</title>
+<style>
+    body { font-family: -apple-system, "Pretendard", sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; color: #16211c; }
+    h1 { font-size: 20px; }
+    section { border: 1px solid #e3e8e5; border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 12px; color: #5b6b63; margin-bottom: 4px; margin-top: 10px; }
+    input { width: 100%; padding: 8px; border: 1px solid #d7dedb; border-radius: 6px; font-size: 13px; box-sizing: border-box; }
+    button { margin-top: 10px; margin-right: 6px; padding: 8px 14px; border: none; border-radius: 6px; background: #1f9d6c; color: #fff; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #eef1ef; color: #16211c; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    #status { font-weight: 700; }
+    #status.connected { color: #1f9d6c; }
+    #status.disconnected { color: #b23b3b; }
+    #log { background: #0d1210; color: #cdeedd; font-family: ui-monospace, monospace; font-size: 12px; padding: 10px; height: 320px; overflow-y: auto; border-radius: 8px; white-space: pre-wrap; }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+</style>
+</head>
+<body>
+<h1>/ws 실시간 채팅 테스트</h1>
+
+<section>
+    <label>Access Token</label>
+    <input id="token" placeholder="Bearer 없이 토큰 값만 붙여넣기">
+
+    <div class="row">
+        <div>
+            <label>Group ID</label>
+            <input id="groupId" placeholder="예: 1">
+        </div>
+        <div>
+            <label>방 이름 (그룹 생성용)</label>
+            <input id="groupName" placeholder="테스트방" value="테스트방">
+        </div>
+    </div>
+
+    <button id="createGroupBtn" class="secondary">그룹 생성</button>
+    <button id="listGroupsBtn" class="secondary">내 그룹 목록 조회</button>
+</section>
+
+<section>
+    <span>WebSocket 상태: <span id="status" class="disconnected">연결 안 됨</span></span><br>
+    <button id="connectBtn">연결</button>
+    <button id="disconnectBtn" class="secondary" disabled>끊기</button>
+
+    <label>보낼 메시지</label>
+    <input id="content" placeholder="안녕하세요" value="안녕하세요">
+    <button id="sendBtn">REST로 메시지 보내기</button>
+</section>
+
+<section>
+    <label>로그</label>
+    <div id="log"></div>
+    <button id="clearBtn" class="secondary">로그 지우기</button>
+</section>
+
+<script>
+    let ws = null;
+
+    const $ = (id) => document.getElementById(id);
+    const logEl = $('log');
+
+    function log(line) {
+        const time = new Date().toLocaleTimeString();
+        logEl.textContent += `[${time}] ${line}\n`;
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(connected) {
+        const el = $('status');
+        el.textContent = connected ? '연결됨' : '연결 안 됨';
+        el.className = connected ? 'connected' : 'disconnected';
+        $('connectBtn').disabled = connected;
+        $('disconnectBtn').disabled = !connected;
+    }
+
+    function authHeader() {
+        return 'Bearer ' + $('token').value.trim();
+    }
+
+    async function api(method, path, body) {
+        const res = await fetch(path, {
+            method,
+            headers: {
+                'Authorization': authHeader(),
+                'Content-Type': 'application/json',
+            },
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const json = await res.json().catch(() => null);
+        log(`${method} ${path} -> ${res.status} ${JSON.stringify(json)}`);
+        return json;
+    }
+
+    $('createGroupBtn').onclick = async () => {
+        const data = await api('POST', '/api/v1/groups', { name: $('groupName').value, thumbnailUrl: null });
+        if (data && data.data && data.data.id) {
+            $('groupId').value = data.data.id;
+        }
+    };
+
+    $('listGroupsBtn').onclick = () => api('GET', '/api/v1/groups');
+
+    $('connectBtn').onclick = () => {
+        const token = $('token').value.trim();
+        if (!token) { log('토큰을 입력해 주세요'); return; }
+        const protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
+        const url = `${protocol}${location.host}/ws?access_token=${encodeURIComponent(token)}`;
+        ws = new WebSocket(url);
+
+        ws.onopen = () => { setStatus(true); log('WS 연결됨'); };
+        ws.onmessage = (event) => log('수신: ' + event.data);
+        ws.onclose = (event) => { setStatus(false); log(`WS 종료 (code=${event.code})`); };
+        ws.onerror = () => log('WS 에러');
+    };
+
+    $('disconnectBtn').onclick = () => { if (ws) ws.close(); };
+
+    $('sendBtn').onclick = () => {
+        const groupId = $('groupId').value.trim();
+        if (!groupId) { log('Group ID를 입력해 주세요'); return; }
+        api('POST', `/api/v1/groups/${groupId}/messages`, { type: 'TEXT', content: $('content').value });
+    };
+
+    $('clearBtn').onclick = () => { logEl.textContent = ''; };
+</script>
+</body>
+</html>

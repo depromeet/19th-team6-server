@@ -84,14 +84,24 @@ class ChatWebSocketIntegrationTest {
     }
 
     @Test
-    void 헤더가_없거나_토큰이_잘못됐거나_쿼리_파라미터_토큰이면_401() {
+    void 헤더가_없거나_토큰이_잘못됐거나_모르는_쿼리_파라미터면_401() {
         String token = jwtProvider.createAccessToken(friendId);
 
         assertUnauthorized(new WebSocketHttpHeaders(), "/ws");
         assertUnauthorized(bearer("not-a-jwt"), "/ws");
         assertUnauthorized(bearer(jwtProvider.createRefreshToken(friendId)), "/ws");
         assertUnauthorized(new WebSocketHttpHeaders(), "/ws?token=" + token);
-        assertUnauthorized(new WebSocketHttpHeaders(), "/ws?access_token=" + token);
+    }
+
+    @Test
+    void 헤더가_없어도_access_token_쿼리_파라미터면_연결된다() throws Exception {
+        String token = jwtProvider.createAccessToken(friendId);
+
+        Client client = new Client();
+        this.client.execute(client, new WebSocketHttpHeaders(), uri("/ws?access_token=" + token))
+                .get(10, TimeUnit.SECONDS);
+
+        assertThat(client.closed.isDone()).isFalse();
     }
 
     @Test
