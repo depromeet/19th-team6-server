@@ -1,19 +1,27 @@
 package com.example.demo.service.transaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.demo.dto.transaction.CategoryCreateRequest;
 import com.example.demo.dto.transaction.CategoryListResponse;
 import com.example.demo.dto.transaction.CategoryResponse;
 import com.example.demo.dto.transaction.DailyTransactionsResponse;
+import com.example.demo.dto.transaction.FavoriteCreateRequest;
+import com.example.demo.dto.transaction.FavoriteResponse;
+import com.example.demo.dto.transaction.MonthlyLedgerResponse;
+import com.example.demo.dto.transaction.MonthlyRecapResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.member.Provider;
 import com.example.demo.entity.transaction.DailySummary;
+import com.example.demo.entity.transaction.FavoriteTransaction;
 import com.example.demo.entity.transaction.MonthlySummary;
 import com.example.demo.entity.transaction.TransactionType;
+import com.example.demo.exception.transaction.TransactionErrorCode;
 import com.example.demo.global.config.JpaAuditingConfig;
+import com.example.demo.global.exception.BusinessException;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.transaction.DailySummaryRepository;
 import com.example.demo.repository.transaction.MonthlySummaryRepository;
@@ -48,6 +56,7 @@ import org.springframework.transaction.annotation.Transactional;
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({TransactionService.class, CategoryService.class, SummaryService.class, SummaryRowCreator.class,
+        LedgerService.class, FavoriteService.class,
         DefaultCategoryInitializer.class, JpaAuditingConfig.class, LedgerSummaryJpaTest.FixedClockConfig.class})
 class LedgerSummaryJpaTest {
 
@@ -67,6 +76,10 @@ class LedgerSummaryJpaTest {
     private TransactionService transactionService;
     @Autowired
     private CategoryService categoryService;
+    @Autowired
+    private LedgerService ledgerService;
+    @Autowired
+    private FavoriteService favoriteService;
     @Autowired
     private DefaultCategoryInitializer defaultCategoryInitializer;
     @Autowired
@@ -217,6 +230,92 @@ class LedgerSummaryJpaTest {
         assertMonthly(YearMonth.of(2026, 12), threads * 1000L, 0);
         assertThat(dailySummaryRepository.count()).isEqualTo(1);
         assertThat(monthlySummaryRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 목표를_설정하면_월별_조회에_하루_목표와_달성_여부가_반영된다() {
+        create(TransactionType.EXPENSE, foodId, 10_000, DEC_18);
+        create(TransactionType.EXPENSE, cafeId, 20_001, DEC_19);
+
+        ledgerService.updateBudget(memberId, YearMonth.of(2026, 12), 620_000);   // 하루 목표 20,000
+        MonthlyLedgerResponse monthly = ledgerService.getMonthly(memberId, YearMonth.of(2026, 12));
+
+        assertThat(monthly.budgetAmount()).isEqualTo(620_000);
+        assertThat(monthly.dailyGoal()).isEqualTo(20_000);
+        assertThat(monthly.remainingBudget()).isEqualTo(620_000 - 30_001);
+        assertThat(monthly.days()).extracting(MonthlyLedgerResponse.Day::goalAchieved).containsExactly(true, false);
+
+        // 기록 없는 1월은 12월 목표를 이어받아 보여준다
+        assertThat(ledgerService.getMonthly(memberId, YearMonth.of(2027, 1)).budgetAmount()).isEqualTo(620_000);
+    }
+
+    @Test
+    void 기록_전에_목표부터_설정해도_이후_기록이_같은_행에_더해진다() {
+        ledgerService.updateBudget(memberId, YearMonth.of(2026, 12), 310_000);
+        create(TransactionType.EXPENSE, foodId, 5_000, DEC_18);
+
+        assertMonthly(YearMonth.of(2026, 12), 5_000, 0);
+        assertThat(monthly(YearMonth.of(2026, 12)).getBudgetAmount()).isEqualTo(310_000);
+        assertThat(monthlySummaryRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 월말결산의_카테고리별_합계는_지출만_금액_큰_순으로_집계한다() {
+        create(TransactionType.EXPENSE, foodId, 6_000, DEC_18);
+        create(TransactionType.EXPENSE, foodId, 4_000, DEC_19);
+        create(TransactionType.EXPENSE, cafeId, 30_000, DEC_18);
+        create(TransactionType.INCOME, salaryId, 1_000_000, DEC_18);
+        create(TransactionType.EXPENSE, foodId, 99_000, JAN_02);   // 다른 달
+        TransactionResponse deleted = create(TransactionType.EXPENSE, cafeId, 50_000, DEC_18);
+        transactionService.delete(memberId, deleted.id());
+
+        MonthlyRecapResponse recap = ledgerService.getMonthlyRecap(memberId, YearMonth.of(2026, 12));
+
+        assertThat(recap.totalExpense()).isEqualTo(40_000);
+        assertThat(recap.topCategories()).extracting(MonthlyRecapResponse.CategoryExpense::categoryName)
+                .containsExactly("카페", "식비");
+        assertThat(recap.topCategories()).extracting(MonthlyRecapResponse.CategoryExpense::amount)
+                .containsExactly(30_000L, 10_000L);
+        assertThat(recap.topCategories()).extracting(MonthlyRecapResponse.CategoryExpense::ratio)
+                .containsExactly(75, 25);
+    }
+
+    @Test
+    void 즐겨찾기로_기록하면_오늘_날짜로_등록되고_합계에_더해진다() {
+        TransactionResponse original = create(TransactionType.EXPENSE, foodId, 5_500, DEC_19);
+        FavoriteResponse favorite = favoriteService.add(memberId, new FavoriteCreateRequest(original.id(), null, null, null));
+
+        TransactionResponse recorded = favoriteService.record(memberId, favorite.id());
+
+        assertThat(recorded.date()).isEqualTo(DEC_18);   // 고정 Clock 기준 오늘
+        assertThat(recorded.categoryId()).isEqualTo(foodId);
+        assertDaily(DEC_18, 5_500, 0);
+        assertMonthly(YearMonth.of(2026, 12), 11_000, 0);
+    }
+
+    @Test
+    void 즐겨찾기는_14개까지만_추가할_수_있다() {
+        for (int i = 0; i < FavoriteTransaction.MAX_COUNT; i++) {
+            favoriteService.add(memberId, new FavoriteCreateRequest(null, foodId, "학식" + i, 5_500));
+        }
+
+        assertThatThrownBy(() -> favoriteService.add(memberId, new FavoriteCreateRequest(null, foodId, "초과", 1_000)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(TransactionErrorCode.FAVORITE_LIMIT_EXCEEDED);
+        assertThat(favoriteService.getFavorites(memberId).favorites()).extracting(FavoriteResponse::content)
+                .startsWith("학식0", "학식1").hasSize(14);
+    }
+
+    @Test
+    void 카테고리를_삭제하면_즐겨찾기도_기타로_옮겨진다() {
+        CategoryResponse custom = categoryService.create(memberId,
+                new CategoryCreateRequest(TransactionType.EXPENSE, "데이트", "heart"));
+        favoriteService.add(memberId, new FavoriteCreateRequest(null, custom.id(), "영화", 15_000));
+
+        categoryService.delete(memberId, custom.id());
+
+        assertThat(favoriteService.getFavorites(memberId).favorites())
+                .extracting(FavoriteResponse::categoryId).containsExactly(expenseFallbackId);
     }
 
     private TransactionResponse create(TransactionType type, Long categoryId, int amount, LocalDate date) {

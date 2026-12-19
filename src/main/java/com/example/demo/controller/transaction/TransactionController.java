@@ -6,6 +6,7 @@ import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.global.response.ApiResponse;
 import com.example.demo.global.security.LoginMember;
+import com.example.demo.service.transaction.FavoriteService;
 import com.example.demo.service.transaction.TransactionService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TransactionController implements TransactionApi {
 
     private final TransactionService transactionService;
+    private final FavoriteService favoriteService;
 
     @PostMapping
     @Override
@@ -41,6 +43,13 @@ public class TransactionController implements TransactionApi {
     public ApiResponse<List<TransactionResponse>> createTransactions(@LoginMember Long memberId,
                                                                      @Valid @RequestBody TransactionBulkRequest request) {
         return ApiResponse.success(transactionService.createAll(memberId, request.transactions()));
+    }
+
+    @PostMapping("/from-favorite/{favoriteId}")
+    @Override
+    public ApiResponse<TransactionResponse> createTransactionFromFavorite(@LoginMember Long memberId,
+                                                                          @PathVariable Long favoriteId) {
+        return ApiResponse.success(favoriteService.record(memberId, favoriteId));
     }
 
     @PatchMapping("/{transactionId}")

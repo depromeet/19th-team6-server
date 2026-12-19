@@ -40,6 +40,16 @@ public interface TransactionApi {
     })
     ApiResponse<List<TransactionResponse>> createTransactions(Long memberId, TransactionBulkRequest request);
 
+    @Operation(summary = "즐겨찾기로 거래 내역 기록", description = "즐겨찾기 내용(타입·카테고리·내용·금액) 그대로 오늘(한국 시간) 날짜에 거래 내역 1건을 등록합니다. 일별·월별 합계가 함께 갱신됩니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "기록 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "T008 다른 회원의 즐겨찾기",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "T007 존재하지 않는 즐겨찾기",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    ApiResponse<TransactionResponse> createTransactionFromFavorite(Long memberId, Long favoriteId);
+
     @Operation(summary = "내역 수정", description = "내역 전체 필드를 수정합니다. 날짜·금액·타입이 바뀌면 이전/새 날짜(달)의 합계가 함께 조정됩니다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "수정 성공"),
