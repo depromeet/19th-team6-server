@@ -13,4 +13,6 @@ public interface ShouldIBuyVoteRepository extends JpaRepository<ShouldIBuyVote, 
     List<ShouldIBuyVote> findAllByShouldIBuyPostIdInAndMemberId(Collection<Long> shouldIBuyPostIds, Long memberId);
 
     long countByShouldIBuyPostId(Long shouldIBuyPostId);
+
+    List<ShouldIBuyVote> findAllByShouldIBuyPostIdAndMemberIdIn(Long shouldIBuyPostId, Collection<Long> memberIds);
 }

@@ -51,4 +51,14 @@ public interface ShouldIBuyShareRepository extends JpaRepository<ShouldIBuyShare
 
     @EntityGraph(attributePaths = "group")
     List<ShouldIBuyShare> findAllByShouldIBuyPostId(Long shouldIBuyPostId);
+
+    /** 글이 올라온 그룹 중 memberIds 각자가 현재 속한 그룹 (회원 · 그룹 쌍) */
+    @Query("""
+            select new com.example.demo.repository.shouldibuy.MemberGroupRow(gm.member.id, g.id, g.name, g.thumbnailUrl)
+            from ShouldIBuyShare s join s.group g, GroupMember gm
+            where s.shouldIBuyPost.id = :postId and gm.group = g and gm.member.id in :memberIds
+            order by g.id
+            """)
+    List<MemberGroupRow> findMemberGroupsInShares(@Param("postId") Long postId,
+                                                  @Param("memberIds") Collection<Long> memberIds);
 }
