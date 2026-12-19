@@ -31,7 +31,6 @@ import com.example.demo.entity.shouldibuy.VoteType;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
 import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.exception.CommonErrorCode;
-import com.example.demo.repository.group.ChatMessageRepository;
 import com.example.demo.repository.group.GroupMemberRepository;
 import com.example.demo.repository.group.GroupRoomRepository;
 import com.example.demo.repository.member.MemberRepository;
@@ -39,6 +38,7 @@ import com.example.demo.repository.shouldibuy.ShouldIBuyPostRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyProductRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyShareRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
+import com.example.demo.service.group.ChatMessageRecorder;
 import com.example.demo.service.group.GroupMemberValidator;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -76,7 +76,7 @@ public class ShouldIBuyService {
     private final ShouldIBuyShareRepository shareRepository;
     private final GroupRoomRepository groupRoomRepository;
     private final GroupMemberRepository groupMemberRepository;
-    private final ChatMessageRepository chatMessageRepository;
+    private final ChatMessageRecorder chatMessageRecorder;
     private final MemberRepository memberRepository;
     private final GroupMemberValidator groupMemberValidator;
     private final ShouldIBuyAssembler assembler;
@@ -380,7 +380,7 @@ public class ShouldIBuyService {
     private void share(ShouldIBuyPost post, Member author, List<GroupRoom> groups) {
         for (GroupRoom group : groups) {
             shareRepository.save(ShouldIBuyShare.create(post, group));
-            chatMessageRepository.save(ChatMessage.shareShouldIBuyPost(group, author, post));
+            chatMessageRecorder.record(ChatMessage.shareShouldIBuyPost(group, author, post));
         }
     }
 

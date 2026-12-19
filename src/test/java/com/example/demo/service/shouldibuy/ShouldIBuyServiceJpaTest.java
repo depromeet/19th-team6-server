@@ -33,6 +33,7 @@ import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.global.exception.ErrorCode;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
+import com.example.demo.service.group.ChatMessageRecorder;
 import com.example.demo.service.group.GroupMemberValidator;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -75,7 +76,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({ShouldIBuyService.class, ShouldIBuyAssembler.class, ShouldIBuyAccessValidator.class,
-        GroupMemberValidator.class, JpaAuditingConfig.class,
+        GroupMemberValidator.class, ChatMessageRecorder.class, JpaAuditingConfig.class,
         ShouldIBuyServiceJpaTest.ClockConfig.class})
 class ShouldIBuyServiceJpaTest {
 
