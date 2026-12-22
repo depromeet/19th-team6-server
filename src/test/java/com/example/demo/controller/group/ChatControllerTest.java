@@ -12,9 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.demo.dto.group.ChatMessageListResponse;
+import com.example.demo.dto.group.ChatMessageResponse;
 import com.example.demo.dto.group.ChatMessageSendRequest;
 import com.example.demo.dto.group.ChatSendType;
 import com.example.demo.dto.group.ReadResponse;
+import com.example.demo.entity.group.MessageType;
 import com.example.demo.exception.group.GroupErrorCode;
 import com.example.demo.global.config.OpenApiConfig;
 import com.example.demo.global.config.SecurityConfig;
@@ -24,6 +26,7 @@ import com.example.demo.global.security.jwt.JwtAuthenticationEntryPoint;
 import com.example.demo.global.security.jwt.JwtProperties;
 import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.service.group.ChatMessageService;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -94,6 +97,18 @@ class ChatControllerTest {
         mockMvc.perform(auth(get("/api/v1/groups/1/messages").param("beforeId", "30").param("size", "20")))
                 .andExpect(status().isOk());
         verify(chatMessageService).getMessages(1L, MEMBER_ID, 30L, null, 20);
+    }
+
+    @Test
+    void 응답_시각은_소수점_없이_초까지_나간다() throws Exception {
+        ChatMessageResponse message = new ChatMessageResponse(120L, MessageType.TEXT, null, false, "안녕", null, null,
+                null, null, null, LocalDateTime.of(2026, 12, 20, 10, 15, 0, 987_654_321));
+        given(chatMessageService.getMessages(eq(1L), eq(MEMBER_ID), any(), any(), eq(50)))
+                .willReturn(new ChatMessageListResponse(List.of(message), false));
+
+        mockMvc.perform(auth(get("/api/v1/groups/1/messages")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[0].createdAt").value("2026-12-20T10:15:00"));
     }
 
     @Test
