@@ -16,7 +16,7 @@ public interface ShouldIBuyCommentApi {
 
     @Operation(summary = "댓글 목록", description = """
             오래된 순이고, 답글은 부모 댓글의 replies 안에 있습니다.
-            MEMBERS_ONLY 댓글을 볼 수 없는 사람에게는 hidden=true 로 작성자 · 그룹 · 투표 · 내용 · 사진을 비우고, 그 답글도 똑같이 가립니다.
+            MEMBERS_ONLY 댓글을 볼 수 없는 사람에게는 isPrivate=true 로 작성자 · 그룹 · 투표 · 내용 · 사진을 비우고, 그 답글도 똑같이 가립니다.
             commentCount 는 답글 포함, 삭제 제외, 가려진 댓글 포함입니다.
             """)
     @ApiResponses({

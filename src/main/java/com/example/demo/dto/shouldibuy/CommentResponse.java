@@ -6,31 +6,31 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 살까말까 댓글. hidden 이면(공개범위 때문에 볼 수 없으면) 작성자 · 그룹 · 투표 · 내용 · 사진을 비우고
+ * 살까말까 댓글. isPrivate 이면(공개범위 때문에 볼 수 없으면) 작성자 · 그룹 · 투표 · 내용 · 사진을 비우고
  * isPostAuthor · voteChanged 도 false 로 둔다 (누가 썼는지 드러나지 않게).
  */
 public record CommentResponse(
         @Schema(description = "댓글 id", example = "100")
         Long id,
-        @Schema(description = "작성자 (hidden 이면 null)", nullable = true)
+        @Schema(description = "작성자 (isPrivate 이면 null)", nullable = true)
         ShouldIBuyAuthorResponse author,
-        @Schema(description = "글 작성자가 쓴 댓글인지 (hidden 이면 false)", example = "false")
+        @Schema(description = "글 작성자가 쓴 댓글인지 (isPrivate 이면 false)", example = "false")
         boolean isPostAuthor,
         @Schema(description = "내가 쓴 댓글인지", example = "true")
         boolean isMine,
-        @Schema(description = "글이 올라온 그룹 중 댓글 작성자가 속한 그룹 (글 작성자가 아니면 내가 속한 그룹으로 한 번 더 좁힘, hidden 이면 빈 목록)")
+        @Schema(description = "글이 올라온 그룹 중 댓글 작성자가 속한 그룹 (글 작성자가 아니면 내가 속한 그룹으로 한 번 더 좁힘, isPrivate 이면 빈 목록)")
         List<ShouldIBuyGroupResponse> groups,
-        @Schema(description = "작성 당시 댓글 작성자의 투표 (hidden 이거나 투표 전이면 null)", nullable = true)
+        @Schema(description = "작성 당시 댓글 작성자의 투표 (isPrivate 이거나 투표 전이면 null)", nullable = true)
         MyVoteResponse votedChoice,
         @Schema(description = "작성 당시 투표가 있었고 지금 투표와 다르면 true (바꿨거나 취소함)", example = "false")
         boolean voteChanged,
         @Schema(description = "공개범위", example = "ALL")
         CommentVisibility visibility,
         @Schema(description = "공개범위 때문에 가려졌는지", example = "false")
-        boolean hidden,
-        @Schema(description = "내용 (hidden 이거나 사진만 있으면 null)", nullable = true)
+        boolean isPrivate,
+        @Schema(description = "내용 (isPrivate 이거나 사진만 있으면 null)", nullable = true)
         String content,
-        @Schema(description = "사진 (hidden 이면 빈 목록)")
+        @Schema(description = "사진 (isPrivate 이면 빈 목록)")
         List<String> imageUrls,
         @Schema(description = "작성 시각 (한국 시간)")
         LocalDateTime createdAt,

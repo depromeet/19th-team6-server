@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *     <li>조회 · 작성은 글에 접근할 수 있는 사람(작성자 또는 공유 그룹의 현재 멤버)만. 마감된 글에도 쓸 수 있다.</li>
  *     <li>MEMBERS_ONLY 댓글은 댓글 작성자, 글 작성자, 이 글의 공유 그룹 중 댓글 작성자와 함께 속한 그룹이 있는 사람만 본다.
- *         못 보는 사람에게는 hidden=true 로 내용을 비우고, 그 댓글의 답글도 똑같이 가린다.</li>
+ *         못 보는 사람에게는 isPrivate=true 로 내용을 비우고, 그 댓글의 답글도 똑같이 가린다.</li>
  *     <li>작성할 때 작성자의 현재 투표를 스냅샷으로 저장하고, 지금 투표와 다르면 voteChanged 로 표시한다.</li>
  * </ul>
  * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 접근 검사 / 댓글+작성자 / 사진 / 현재 투표 / 그룹).
@@ -77,11 +77,11 @@ public class ShouldIBuyCommentService {
 
         List<CommentResponse> responses = topLevel.stream()
                 .map(parent -> {
-                    boolean parentHidden = !context.canSee(parent);
+                    boolean parentIsPrivate = !context.canSee(parent);
                     List<CommentResponse> replies = repliesByParent.getOrDefault(parent.getId(), List.of()).stream()
-                            .map(reply -> context.toResponse(reply, parentHidden || !context.canSee(reply), List.of()))
+                            .map(reply -> context.toResponse(reply, parentIsPrivate || !context.canSee(reply), List.of()))
                             .toList();
-                    return context.toResponse(parent, parentHidden, replies);
+                    return context.toResponse(parent, parentIsPrivate, replies);
                 })
                 .toList();
         return new CommentListResponse(comments.size(), responses);
@@ -175,10 +175,10 @@ public class ShouldIBuyCommentService {
             return writerGroups(writerId).stream().anyMatch(row -> viewerGroupIds.contains(row.groupId()));
         }
 
-        CommentResponse toResponse(ShouldIBuyComment comment, boolean hidden, List<CommentResponse> replies) {
+        CommentResponse toResponse(ShouldIBuyComment comment, boolean isPrivate, List<CommentResponse> replies) {
             Long writerId = comment.getMember().getId();
             boolean isMine = viewerId.equals(writerId);
-            if (hidden) {
+            if (isPrivate) {
                 return new CommentResponse(comment.getId(), null, false, isMine, List.of(), null, false,
                         comment.getVisibility(), true, null, List.of(), comment.getCreatedAt(), replies);
             }
