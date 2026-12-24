@@ -135,17 +135,17 @@ class ShouldIBuyCommentServiceJpaTest {
     void 멤버만_댓글은_작성자_글_작성자_같은_그룹_멤버에게만_보인다() {
         Long commentId = write(friendId, SECRET, List.of(SECRET_IMAGE), CommentVisibility.MEMBERS_ONLY, null).id();
 
-        assertThat(only(friendId).hidden()).isFalse();
-        assertThat(only(authorId).hidden()).isFalse();
-        assertThat(only(friend2Id).hidden()).isFalse();
-        CommentResponse hidden = only(otherId);
-        assertThat(hidden.hidden()).isTrue();
-        assertThat(hidden.id()).isEqualTo(commentId);
-        assertThat(hidden.visibility()).isEqualTo(CommentVisibility.MEMBERS_ONLY);
+        assertThat(only(friendId).isPrivate()).isFalse();
+        assertThat(only(authorId).isPrivate()).isFalse();
+        assertThat(only(friend2Id).isPrivate()).isFalse();
+        CommentResponse privateComment = only(otherId);
+        assertThat(privateComment.isPrivate()).isTrue();
+        assertThat(privateComment.id()).isEqualTo(commentId);
+        assertThat(privateComment.visibility()).isEqualTo(CommentVisibility.MEMBERS_ONLY);
 
         // other 가 그룹 A 에 들어오면 friend 와 함께 속한 그룹이 생겨서 보인다
         join(groupA, otherId);
-        assertThat(only(otherId).hidden()).isFalse();
+        assertThat(only(otherId).isPrivate()).isFalse();
     }
 
     @Test
@@ -153,7 +153,7 @@ class ShouldIBuyCommentServiceJpaTest {
         write(friendId, "전체 공개", List.of(), CommentVisibility.ALL, null);
 
         for (Long viewer : List.of(authorId, friendId, friend2Id, otherId)) {
-            assertThat(only(viewer).hidden()).isFalse();
+            assertThat(only(viewer).isPrivate()).isFalse();
             assertThat(only(viewer).content()).isEqualTo("전체 공개");
         }
         assertError(() -> commentService.getComments(postId, strangerId),
@@ -168,19 +168,19 @@ class ShouldIBuyCommentServiceJpaTest {
         write(friendId, SECRET, List.of(SECRET_IMAGE), CommentVisibility.MEMBERS_ONLY, null);
         shouldIBuyService.vote(postId, friendId, new VoteRequest(VoteChoice.NOT_BUY, null));
 
-        CommentResponse hidden = only(otherId);
+        CommentResponse privateComment = only(otherId);
 
-        assertThat(hidden.hidden()).isTrue();
-        assertThat(hidden.author()).isNull();
-        assertThat(hidden.isPostAuthor()).isFalse();
-        assertThat(hidden.isMine()).isFalse();
-        assertThat(hidden.groups()).isEmpty();
-        assertThat(hidden.votedChoice()).isNull();
-        assertThat(hidden.voteChanged()).isFalse();
-        assertThat(hidden.content()).isNull();
-        assertThat(hidden.imageUrls()).isEmpty();
-        assertThat(hidden.createdAt()).isEqualTo(NOW);
-        assertThat(hidden.toString()).doesNotContain(SECRET, SECRET_IMAGE, "friend", "BUY");
+        assertThat(privateComment.isPrivate()).isTrue();
+        assertThat(privateComment.author()).isNull();
+        assertThat(privateComment.isPostAuthor()).isFalse();
+        assertThat(privateComment.isMine()).isFalse();
+        assertThat(privateComment.groups()).isEmpty();
+        assertThat(privateComment.votedChoice()).isNull();
+        assertThat(privateComment.voteChanged()).isFalse();
+        assertThat(privateComment.content()).isNull();
+        assertThat(privateComment.imageUrls()).isEmpty();
+        assertThat(privateComment.createdAt()).isEqualTo(NOW);
+        assertThat(privateComment.toString()).doesNotContain(SECRET, SECRET_IMAGE, "friend", "BUY");
     }
 
     @Test
@@ -191,7 +191,7 @@ class ShouldIBuyCommentServiceJpaTest {
         CommentResponse parentForOther = only(otherId);
         assertThat(parentForOther.replies()).hasSize(1);
         CommentResponse reply = parentForOther.replies().get(0);
-        assertThat(reply.hidden()).isTrue();
+        assertThat(reply.isPrivate()).isTrue();
         assertThat(reply.content()).isNull();
         assertThat(reply.author()).isNull();
 
@@ -204,9 +204,9 @@ class ShouldIBuyCommentServiceJpaTest {
         write(friendId, SECRET, List.of(), CommentVisibility.MEMBERS_ONLY, parentId);
 
         CommentResponse forOther = only(otherId);
-        assertThat(forOther.hidden()).isFalse();
-        assertThat(forOther.replies().get(0).hidden()).isTrue();
-        assertThat(only(friend2Id).replies().get(0).hidden()).isFalse();
+        assertThat(forOther.isPrivate()).isFalse();
+        assertThat(forOther.replies().get(0).isPrivate()).isTrue();
+        assertThat(only(friend2Id).replies().get(0).isPrivate()).isFalse();
     }
 
     @Test
@@ -329,7 +329,7 @@ class ShouldIBuyCommentServiceJpaTest {
         assertCount(1);
         CommentListResponse list = commentService.getComments(postId, friend2Id);
         assertThat(list.comments()).hasSize(1);
-        assertThat(list.comments().get(0).hidden()).isTrue();
+        assertThat(list.comments().get(0).isPrivate()).isTrue();
         assertThat(jdbcTemplate.queryForObject("select deleted_at from should_i_buy_comment where id = ?",
                 LocalDateTime.class, parentId)).isEqualTo(NOW);
     }

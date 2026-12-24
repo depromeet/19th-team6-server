@@ -45,7 +45,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class ShouldIBuyCommentControllerTest {
 
     private static final long MEMBER_ID = 7L;
-    private static final CommentResponse HIDDEN = new CommentResponse(100L, null, false, false, List.of(), null, false,
+    private static final CommentResponse PRIVATE = new CommentResponse(100L, null, false, false, List.of(), null, false,
             CommentVisibility.MEMBERS_ONLY, true, null, List.of(), LocalDateTime.of(2026, 12, 18, 12, 0), List.of());
 
     @Autowired
@@ -64,13 +64,13 @@ class ShouldIBuyCommentControllerTest {
     }
 
     @Test
-    void 목록은_가려진_댓글을_hidden으로_내려준다() throws Exception {
-        given(commentService.getComments(1L, MEMBER_ID)).willReturn(new CommentListResponse(1, List.of(HIDDEN)));
+    void 목록은_가려진_댓글을_isPrivate으로_내려준다() throws Exception {
+        given(commentService.getComments(1L, MEMBER_ID)).willReturn(new CommentListResponse(1, List.of(PRIVATE)));
 
         mockMvc.perform(auth(get("/api/v1/should-i-buys/1/comments")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.commentCount").value(1))
-                .andExpect(jsonPath("$.data.comments[0].hidden").value(true))
+                .andExpect(jsonPath("$.data.comments[0].isPrivate").value(true))
                 .andExpect(jsonPath("$.data.comments[0].author").doesNotExist())
                 .andExpect(jsonPath("$.data.comments[0].content").doesNotExist())
                 .andExpect(jsonPath("$.data.comments[0].isPostAuthor").value(false));
@@ -93,7 +93,7 @@ class ShouldIBuyCommentControllerTest {
 
     @Test
     void 답글_작성은_서비스로_전달되고_제한은_400() throws Exception {
-        given(commentService.create(eq(1L), eq(MEMBER_ID), any())).willReturn(HIDDEN);
+        given(commentService.create(eq(1L), eq(MEMBER_ID), any())).willReturn(PRIVATE);
 
         mockMvc.perform(auth(post("/api/v1/should-i-buys/1/comments"))
                         .content("{\"content\":\"답글\",\"visibility\":\"MEMBERS_ONLY\",\"parentId\":100}"))
