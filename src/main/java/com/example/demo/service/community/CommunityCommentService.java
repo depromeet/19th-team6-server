@@ -1,0 +1,172 @@
+package com.example.demo.service.community;
+
+import com.example.demo.dto.community.CommunityAuthorResponse;
+import com.example.demo.dto.community.CommunityCommentCreateRequest;
+import com.example.demo.dto.community.CommunityCommentListResponse;
+import com.example.demo.dto.community.CommunityCommentResponse;
+import com.example.demo.entity.community.CommunityComment;
+import com.example.demo.entity.community.CommunityCommentImage;
+import com.example.demo.entity.community.CommunityPost;
+import com.example.demo.entity.member.Member;
+import com.example.demo.entity.report.ReportTargetType;
+import com.example.demo.exception.community.CommunityErrorCode;
+import com.example.demo.exception.member.MemberErrorCode;
+import com.example.demo.global.exception.BusinessException;
+import com.example.demo.global.exception.CommonErrorCode;
+import com.example.demo.repository.community.CommunityCommentRepository;
+import com.example.demo.repository.member.MemberRepository;
+import com.example.demo.service.report.ReportVisibility;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 커뮤니티 댓글 · 답글.
+ * <ul>
+ *     <li>조회 · 작성은 글을 볼 수 있는 사람만 (없거나 삭제된 글, 신고로 숨겨진 남의 글은 404).</li>
+ *     <li>작성은 커뮤니티 닉네임을 설정한 회원만 (없으면 409 P003). 답글의 답글은 400.</li>
+ *     <li>삭제는 작성자만 (soft delete). 답글이 남아 있으면 "삭제된 댓글" 자리표시로 보이고, 답글이 모두 사라지면 자리표시도 사라진다.</li>
+ *     <li>신고가 {@link ReportVisibility#HIDE_THRESHOLD} 건 이상 쌓인 댓글은 작성자 본인이 아니면 숨긴다.
+ *         답글이 보이면 자리표시(isHidden)로 남긴다.</li>
+ * </ul>
+ * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 글 신고 수 / 댓글+작성자 / 사진 / 댓글 신고 / 댓글 수).
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class CommunityCommentService {
+
+    private final CommunityCommentRepository commentRepository;
+    private final MemberRepository memberRepository;
+    private final CommunityPostReader postReader;
+    private final CommunityAssembler assembler;
+    private final ReportVisibility reportVisibility;
+    private final Clock clock;
+
+    /** 오래된 순, 답글은 부모의 replies 안에. */
+    @Transactional(readOnly = true)
+    public CommunityCommentListResponse getComments(Long postId, Long viewerId) {
+        CommunityPost post = postReader.getVisiblePost(postId, viewerId);
+        List<CommunityComment> comments = commentRepository.findAllByPostId(postId);
+        ViewContext context = loadContext(post, comments, viewerId);
+
+        // 삭제된 부모는 결과에 없지만 답글의 parent id 로 자리를 잡는다 (id 오름차순 = 오래된 순)
+        Map<Long, CommunityComment> topLevel = new LinkedHashMap<>();
+        Map<Long, List<CommunityComment>> repliesByParent = new LinkedHashMap<>();
+        for (CommunityComment comment : comments) {
+            if (comment.isReply()) {
+                repliesByParent.computeIfAbsent(comment.getParent().getId(), id -> new ArrayList<>()).add(comment);
+            } else {
+                topLevel.put(comment.getId(), comment);
+            }
+        }
+        List<Long> parentIds = new ArrayList<>(topLevel.keySet());
+        repliesByParent.keySet().stream().filter(id -> !topLevel.containsKey(id)).forEach(parentIds::add);
+        parentIds.sort(null);
+
+        List<CommunityCommentResponse> responses = new ArrayList<>();
+        for (Long parentId : parentIds) {
+            List<CommunityCommentResponse> replies = repliesByParent.getOrDefault(parentId, List.of()).stream()
+                    .filter(context::canSee)
+                    .map(reply -> context.toResponse(reply, List.of()))
+                    .toList();
+            CommunityComment parent = topLevel.get(parentId);
+            if (parent == null) {
+                if (!replies.isEmpty()) {
+                    responses.add(CommunityCommentResponse.deleted(parentId, replies));
+                }
+            } else if (context.canSee(parent)) {
+                responses.add(context.toResponse(parent, replies));
+            } else if (!replies.isEmpty()) {
+                responses.add(CommunityCommentResponse.hidden(parentId, parent.getCreatedAt(), replies));
+            }
+        }
+        return new CommunityCommentListResponse(assembler.commentCount(postId), responses);
+    }
+
+    /** 댓글 / 답글 작성. 답글의 답글, 다른 글 · 삭제된 댓글에 다는 답글은 400. */
+    public CommunityCommentResponse create(Long postId, Long memberId, CommunityCommentCreateRequest request) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));
+        if (!member.hasCommunityNickname()) {
+            throw new BusinessException(CommunityErrorCode.COMMUNITY_NICKNAME_REQUIRED);
+        }
+        CommunityPost post = postReader.getVisiblePost(postId, memberId);
+        CommunityComment parent = request.parentId() == null ? null
+                : commentRepository.findById(request.parentId())
+                        .filter(candidate -> candidate.getPost().getId().equals(postId))
+                        .filter(candidate -> !candidate.isReply())
+                        .orElseThrow(() -> new BusinessException(CommunityErrorCode.INVALID_PARENT_COMMENT));
+
+        CommunityComment comment;
+        try {
+            comment = commentRepository.save(CommunityComment.create(post, parent, member, request.content(),
+                    request.imageUrlsOrEmpty()));
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, e.getMessage());
+        }
+        List<String> imageUrls = comment.getImages().stream().map(CommunityCommentImage::getImageUrl).toList();
+        return new ViewContext(post.getAuthor().getId(), memberId, Map.of(comment.getId(), imageUrls), Set.of())
+                .toResponse(comment, List.of());
+    }
+
+    /** 본인 댓글만 삭제. 답글이 남아 있으면 목록에서 "삭제된 댓글" 자리표시로 보인다. */
+    public void delete(Long postId, Long commentId, Long memberId) {
+        CommunityComment comment = commentRepository.findWithPostById(commentId)
+                .filter(found -> found.getPost().getId().equals(postId))
+                .orElseThrow(() -> new BusinessException(CommunityErrorCode.COMMENT_NOT_FOUND));
+        if (!comment.isWriter(memberId)) {
+            throw new BusinessException(CommunityErrorCode.NOT_COMMENT_WRITER);
+        }
+        comment.delete(LocalDateTime.now(clock));
+    }
+
+    private ViewContext loadContext(CommunityPost post, List<CommunityComment> comments, Long viewerId) {
+        if (comments.isEmpty()) {
+            return new ViewContext(post.getAuthor().getId(), viewerId, Map.of(), Set.of());
+        }
+        List<Long> commentIds = comments.stream().map(CommunityComment::getId).toList();
+        Map<Long, List<String>> images = commentRepository.findImagesByCommentIds(commentIds).stream()
+                .collect(Collectors.groupingBy(image -> image.getComment().getId(),
+                        Collectors.mapping(CommunityCommentImage::getImageUrl, Collectors.toList())));
+        Set<Long> reported = reportVisibility.reportedIds(ReportTargetType.COMMUNITY_COMMENT, commentIds);
+        return new ViewContext(post.getAuthor().getId(), viewerId, images, reported);
+    }
+
+    /** 한 사람(viewer)이 한 글의 댓글을 볼 때 필요한 정보 */
+    private record ViewContext(
+            Long postAuthorId,
+            Long viewerId,
+            Map<Long, List<String>> images,
+            Set<Long> reportedIds
+    ) {
+
+        /** 신고가 쌓인 댓글은 작성자 본인만 본다. */
+        boolean canSee(CommunityComment comment) {
+            return !reportedIds.contains(comment.getId()) || comment.isWriter(viewerId);
+        }
+
+        CommunityCommentResponse toResponse(CommunityComment comment, List<CommunityCommentResponse> replies) {
+            Long writerId = comment.getMember().getId();
+            return new CommunityCommentResponse(
+                    comment.getId(),
+                    CommunityAuthorResponse.from(comment.getMember()),
+                    writerId.equals(postAuthorId),
+                    writerId.equals(viewerId),
+                    false,
+                    false,
+                    comment.getContent(),
+                    images.getOrDefault(comment.getId(), List.of()),
+                    comment.getCreatedAt(),
+                    replies);
+        }
+    }
+}

@@ -17,13 +17,18 @@ import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.repository.community.CommunityBookmarkRepository;
 import com.example.demo.repository.community.CommunityPostRepository;
+import com.example.demo.repository.community.CommentedPostRow;
 import com.example.demo.repository.shouldibuy.ShouldIBuyPostRepository;
+import com.example.demo.service.report.ReportVisibility;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 피드는 일반 글과 커뮤니티에 공개된 살까말까를 섞는다. 두 테이블에서 각각 커서 다음 size+1 개를 읽어 합친 뒤
  * (createdAt 내림차순 → 같은 시각이면 POST, SHOULD_I_BUY 순 → id 내림차순)으로 정렬해 앞의 size 개를 준다.
  * 페이지 크기와 상관없이 쿼리 수가 일정하다 (글 / 살까말까 각 1번 + 조립 각 2번).
+ * <p>
+ * 신고가 {@link ReportVisibility#HIDE_THRESHOLD} 건 이상 쌓인 글 · 살까말까는 작성자 본인이 아니면 목록에서 빠진다.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,21 +63,23 @@ public class CommunityFeedService {
     private final CommunityAssembler assembler;
     private final Clock clock;
 
-    public CommunityFeedResponse getFeed(CommunityFeedTab tab, String cursor, int size) {
+    public CommunityFeedResponse getFeed(Long viewerId, CommunityFeedTab tab, String cursor, int size) {
         Pageable page = page(size);
         CommunityCursor after = CommunityCursor.decode(cursor);
 
         List<FeedEntry> entries = new ArrayList<>();
         if (tab.includesPosts()) {
             CommunityTopic topic = tab.topic();
-            List<CommunityPost> posts = postRepository.findFeedPage(topic != null,
+            List<CommunityPost> posts = postRepository.findFeedPage(viewerId, ReportVisibility.HIDE_THRESHOLD,
+                    topic != null,
                     topic != null ? topic : CommunityTopic.FREE, after.createdAt(), after.postIdLimit(), page);
             assembler.toPostSummaries(posts).forEach(post -> entries.add(new FeedEntry(post.createdAt(),
                     CommunityFeedItemType.POST, post.id(), CommunityFeedItemResponse.of(post))));
         }
         if (tab.includesShouldIBuys()) {
             ShouldIBuyType type = tab.shouldIBuyType();
-            List<ShouldIBuyPost> posts = shouldIBuyPostRepository.findCommunityFeedPage(type != null,
+            List<ShouldIBuyPost> posts = shouldIBuyPostRepository.findCommunityFeedPage(viewerId,
+                    ReportVisibility.HIDE_THRESHOLD, type != null,
                     type != null ? type : ShouldIBuyType.BUY_OR_NOT, after.createdAt(), after.shouldIBuyIdLimit(),
                     page);
             for (CommunityShouldIBuySummaryResponse post : assembler.toShouldIBuySummaries(posts, now())) {
@@ -91,14 +100,15 @@ public class CommunityFeedService {
     }
 
     /** 제목 · 내용에 검색어가 들어간 일반 글 (앞뒤 공백 제외 2자 이상, 대소문자 무시) */
-    public CommunityPostListResponse search(String query, String cursor, int size) {
+    public CommunityPostListResponse search(Long viewerId, String query, String cursor, int size) {
         String keyword = query == null ? "" : query.strip();
         if (keyword.codePointCount(0, keyword.length()) < MIN_SEARCH_LENGTH) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "검색어는 2자 이상 입력해 주세요.");
         }
         CommunityCursor after = CommunityCursor.decode(cursor);
         String pattern = "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
-        return postPage(postRepository.searchPage(pattern, after.createdAt(), after.postIdLimit(), page(size)), size);
+        return postPage(postRepository.searchPage(viewerId, ReportVisibility.HIDE_THRESHOLD, pattern,
+                after.createdAt(), after.postIdLimit(), page(size)), size);
     }
 
     public CommunityPostListResponse getMyPosts(Long memberId, String cursor, int size) {
@@ -110,7 +120,8 @@ public class CommunityFeedService {
     /** 북마크한 순 (최신순). 커서는 북마크의 (createdAt, id). */
     public CommunityPostListResponse getMyBookmarks(Long memberId, String cursor, int size) {
         CommunityCursor after = CommunityCursor.decode(cursor);
-        List<CommunityBookmark> bookmarks = bookmarkRepository.findMemberPage(memberId, after.createdAt(),
+        List<CommunityBookmark> bookmarks = bookmarkRepository.findMemberPage(memberId,
+                ReportVisibility.HIDE_THRESHOLD, after.createdAt(),
                 after.postIdLimit(), page(size));
         boolean hasNext = bookmarks.size() > size;
         List<CommunityBookmark> items = hasNext ? bookmarks.subList(0, size) : bookmarks;
@@ -122,6 +133,25 @@ public class CommunityFeedService {
         List<CommunityPostSummaryResponse> posts = assembler.toPostSummaries(
                 items.stream().map(CommunityBookmark::getPost).toList());
         return new CommunityPostListResponse(posts, hasNext, nextCursor);
+    }
+
+    /** 내가 댓글 단 글 (내가 마지막으로 댓글 단 시각 최신순). 커서는 (마지막 댓글 시각, 글 id). */
+    public CommunityPostListResponse getMyCommentedPosts(Long memberId, String cursor, int size) {
+        CommunityCursor after = CommunityCursor.decode(cursor);
+        List<CommentedPostRow> rows = postRepository.findCommentedPage(memberId, ReportVisibility.HIDE_THRESHOLD,
+                after.createdAt(), after.postIdLimit(), page(size));
+        boolean hasNext = rows.size() > size;
+        List<CommentedPostRow> items = hasNext ? rows.subList(0, size) : rows;
+        String nextCursor = null;
+        if (hasNext) {
+            CommentedPostRow last = items.get(items.size() - 1);
+            nextCursor = CommunityCursor.encode(last.lastCommentedAt(), CommunityFeedItemType.POST, last.postId());
+        }
+        Map<Long, CommunityPost> posts = postRepository.findAllById(
+                        items.stream().map(CommentedPostRow::postId).toList()).stream()
+                .collect(Collectors.toMap(CommunityPost::getId, Function.identity()));
+        List<CommunityPost> ordered = items.stream().map(row -> posts.get(row.postId())).toList();
+        return new CommunityPostListResponse(assembler.toPostSummaries(ordered), hasNext, nextCursor);
     }
 
     private CommunityPostListResponse postPage(List<CommunityPost> posts, int size) {

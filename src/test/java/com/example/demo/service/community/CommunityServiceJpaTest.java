@@ -75,6 +75,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({CommunityPostService.class, CommunityFeedService.class, CommunityAssembler.class, MemberService.class,
+        CommunityPostReader.class, com.example.demo.service.report.ReportVisibility.class,
         JpaAuditingConfig.class, CommunityServiceJpaTest.ClockConfig.class})
 class CommunityServiceJpaTest {
 
@@ -239,8 +240,8 @@ class CommunityServiceJpaTest {
         assertError(() -> postService.getDetail(postId, authorId), CommunityErrorCode.POST_NOT_FOUND);
         assertError(() -> postService.delete(postId, authorId), CommunityErrorCode.POST_NOT_FOUND);
         assertError(() -> postService.bookmark(postId, otherId), CommunityErrorCode.POST_NOT_FOUND);
-        assertThat(feedService.getFeed(CommunityFeedTab.ALL, null, 20).items()).isEmpty();
-        assertThat(feedService.search("장보기", null, 20).items()).isEmpty();
+        assertThat(feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20).items()).isEmpty();
+        assertThat(feedService.search(authorId, "장보기", null, 20).items()).isEmpty();
         assertThat(feedService.getMyPosts(authorId, null, 20).items()).isEmpty();
         assertThat(feedService.getMyBookmarks(otherId, null, 20).items()).isEmpty();
     }
@@ -248,7 +249,7 @@ class CommunityServiceJpaTest {
     // ---- 댓글 수 ----
 
     @Test
-    void 댓글_수는_삭제된_댓글과_부모가_삭제된_답글을_뺀다() {
+    void 댓글_수는_삭제된_댓글을_빼고_삭제된_부모의_답글은_센다() {
         Long postId = createPost(CommunityTopic.FREE, "제목", "내용", List.of());
         Long parentId = tx.execute(status -> {
             CommunityPost post = em.find(CommunityPost.class, postId);
@@ -260,12 +261,12 @@ class CommunityServiceJpaTest {
             return parent.getId();
         });
         assertThat(postService.getDetail(postId, authorId).commentCount()).isEqualTo(3);
-        assertThat(feedService.getFeed(CommunityFeedTab.ALL, null, 20).items().get(0).post().commentCount())
+        assertThat(feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20).items().get(0).post().commentCount())
                 .isEqualTo(3);
 
         jdbcTemplate.update("update community_comment set deleted_at = current_timestamp where id = ?", parentId);
 
-        assertThat(postService.getDetail(postId, authorId).commentCount()).isEqualTo(1);
+        assertThat(postService.getDetail(postId, authorId).commentCount()).isEqualTo(2);
     }
 
     // ---- 피드 ----
@@ -283,7 +284,7 @@ class CommunityServiceJpaTest {
         clock.advance(Duration.ofMinutes(1));
         Long choice = createShouldIBuy(ShouldIBuyType.CHOICE, true, List.of());
 
-        CommunityFeedResponse feed = feedService.getFeed(CommunityFeedTab.ALL, null, 20);
+        CommunityFeedResponse feed = feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20);
 
         assertThat(keys(feed.items())).containsExactly("SHOULD_I_BUY:" + choice, "POST:" + post2,
                 "SHOULD_I_BUY:" + buy, "POST:" + post1);
@@ -305,16 +306,16 @@ class CommunityServiceJpaTest {
         Long buy = createShouldIBuy(ShouldIBuyType.BUY_OR_NOT, true, List.of());
         Long choice = createShouldIBuy(ShouldIBuyType.CHOICE, true, List.of());
 
-        assertThat(keys(feedService.getFeed(CommunityFeedTab.SHOULD_I_BUY, null, 20).items()))
+        assertThat(keys(feedService.getFeed(authorId, CommunityFeedTab.SHOULD_I_BUY, null, 20).items()))
                 .containsExactly("SHOULD_I_BUY:" + buy);
-        assertThat(keys(feedService.getFeed(CommunityFeedTab.WHAT_TO_BUY, null, 20).items()))
+        assertThat(keys(feedService.getFeed(authorId, CommunityFeedTab.WHAT_TO_BUY, null, 20).items()))
                 .containsExactly("SHOULD_I_BUY:" + choice);
-        assertThat(keys(feedService.getFeed(CommunityFeedTab.SAVING_TIP, null, 20).items()))
+        assertThat(keys(feedService.getFeed(authorId, CommunityFeedTab.SAVING_TIP, null, 20).items()))
                 .containsExactly("POST:" + saving);
-        assertThat(keys(feedService.getFeed(CommunityFeedTab.QUESTION, null, 20).items()))
+        assertThat(keys(feedService.getFeed(authorId, CommunityFeedTab.QUESTION, null, 20).items()))
                 .containsExactly("POST:" + question);
-        assertThat(feedService.getFeed(CommunityFeedTab.FREE, null, 20).items()).isEmpty();
-        assertThat(feedService.getFeed(CommunityFeedTab.ALL, null, 20).items()).hasSize(4);
+        assertThat(feedService.getFeed(authorId, CommunityFeedTab.FREE, null, 20).items()).isEmpty();
+        assertThat(feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20).items()).hasSize(4);
     }
 
     @Test
@@ -338,7 +339,7 @@ class CommunityServiceJpaTest {
         String cursor = null;
         int pages = 0;
         do {
-            CommunityFeedResponse page = feedService.getFeed(CommunityFeedTab.ALL, cursor, 3);
+            CommunityFeedResponse page = feedService.getFeed(authorId, CommunityFeedTab.ALL, cursor, 3);
             seen.addAll(keys(page.items()));
             assertThat(page.hasNext()).isEqualTo(page.nextCursor() != null);
             cursor = page.nextCursor();
@@ -351,17 +352,17 @@ class CommunityServiceJpaTest {
 
     @Test
     void 잘못된_커서와_size는_400() {
-        assertError(() -> feedService.getFeed(CommunityFeedTab.ALL, "not-a-cursor", 20),
+        assertError(() -> feedService.getFeed(authorId, CommunityFeedTab.ALL, "not-a-cursor", 20),
                 CommunityErrorCode.INVALID_CURSOR);
-        assertError(() -> feedService.getFeed(CommunityFeedTab.ALL, null, 0), CommonErrorCode.INVALID_INPUT_VALUE);
-        assertError(() -> feedService.getFeed(CommunityFeedTab.ALL, null, 51), CommonErrorCode.INVALID_INPUT_VALUE);
+        assertError(() -> feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 0), CommonErrorCode.INVALID_INPUT_VALUE);
+        assertError(() -> feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 51), CommonErrorCode.INVALID_INPUT_VALUE);
     }
 
     @Test
     void 피드_항목은_미리보기_첫_사진_사진_수를_준다() {
         createPost(CommunityTopic.LEDGER_PROOF, "인증", "가".repeat(150), List.of("https://img/1", "https://img/2"));
 
-        CommunityPostSummaryResponse item = feedService.getFeed(CommunityFeedTab.ALL, null, 20).items().get(0).post();
+        CommunityPostSummaryResponse item = feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20).items().get(0).post();
 
         assertThat(item.contentPreview()).isEqualTo("가".repeat(100));
         assertThat(item.thumbnailUrl()).isEqualTo("https://img/1");
@@ -377,7 +378,7 @@ class CommunityServiceJpaTest {
             createShouldIBuy(i % 2 == 0 ? ShouldIBuyType.BUY_OR_NOT : ShouldIBuyType.CHOICE, true,
                     List.of("https://img/p" + i));
         }
-        long small = countQueries(() -> feedService.getFeed(CommunityFeedTab.ALL, null, 20));
+        long small = countQueries(() -> feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20));
 
         for (int i = 0; i < 8; i++) {
             Long postId = createPost(CommunityTopic.FREE, "더" + i, "내용", List.of("https://img/m" + i));
@@ -385,7 +386,7 @@ class CommunityServiceJpaTest {
             createShouldIBuy(i % 2 == 0 ? ShouldIBuyType.BUY_OR_NOT : ShouldIBuyType.CHOICE, true,
                     List.of("https://img/q" + i));
         }
-        long large = countQueries(() -> assertThat(feedService.getFeed(CommunityFeedTab.ALL, null, 20).items())
+        long large = countQueries(() -> assertThat(feedService.getFeed(authorId, CommunityFeedTab.ALL, null, 20).items())
                 .hasSize(20));
 
         assertThat(large).isEqualTo(small).isLessThanOrEqualTo(6);
@@ -447,21 +448,21 @@ class CommunityServiceJpaTest {
         createShouldIBuy(ShouldIBuyType.BUY_OR_NOT, true, List.of());
         Long percent = createPost(CommunityTopic.FREE, "100% 환급", "내용", List.of());
 
-        assertThat(ids(feedService.search("장보기", null, 20))).containsExactly(inContent, inTitle);
-        assertThat(ids(feedService.search("  costco ", null, 20))).containsExactly(inTitle);
-        assertThat(ids(feedService.search("살까", null, 20))).isEmpty();
-        assertThat(ids(feedService.search("0%", null, 20))).containsExactly(percent);
-        assertThat(ids(feedService.search("_환", null, 20))).isEmpty();
+        assertThat(ids(feedService.search(authorId, "장보기", null, 20))).containsExactly(inContent, inTitle);
+        assertThat(ids(feedService.search(authorId, "  costco ", null, 20))).containsExactly(inTitle);
+        assertThat(ids(feedService.search(authorId, "살까", null, 20))).isEmpty();
+        assertThat(ids(feedService.search(authorId, "0%", null, 20))).containsExactly(percent);
+        assertThat(ids(feedService.search(authorId, "_환", null, 20))).isEmpty();
 
-        CommunityPostListResponse page1 = feedService.search("장보기", null, 1);
+        CommunityPostListResponse page1 = feedService.search(authorId, "장보기", null, 1);
         assertThat(page1.hasNext()).isTrue();
-        assertThat(ids(feedService.search("장보기", page1.nextCursor(), 1))).containsExactly(inTitle);
+        assertThat(ids(feedService.search(authorId, "장보기", page1.nextCursor(), 1))).containsExactly(inTitle);
     }
 
     @Test
     void 검색어가_2자_미만이면_400() {
         for (String query : List.of("", " ", "장", " 장 ")) {
-            assertError(() -> feedService.search(query, null, 20), CommonErrorCode.INVALID_INPUT_VALUE);
+            assertError(() -> feedService.search(authorId, query, null, 20), CommonErrorCode.INVALID_INPUT_VALUE);
         }
     }
 

@@ -19,7 +19,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface CommunityFeedApi {
 
     @Operation(summary = "피드", description = """
-            일반 글과 커뮤니티에 공개된 살까말까를 최신순으로 섞어 줍니다. 항목마다 type(POST | SHOULD_I_BUY)에 맞는 쪽이 채워집니다.
+            일반 글과 커뮤니티에 공개된 살까말까를 최신순으로 섞어 줍니다. 신고가 5건 이상 쌓인 남의 글은 빠집니다. 항목마다 type(POST | SHOULD_I_BUY)에 맞는 쪽이 채워집니다.
             tab: ALL(전체) / SHOULD_I_BUY(살까 말까) / WHAT_TO_BUY(뭐 살까) / SAVING_TIP · LEDGER_PROOF · LIVING_ALONE · QUESTION · FREE(일반 글 주제)
             """)
     @ApiResponses({
@@ -51,8 +51,14 @@ public interface CommunityFeedApi {
             @Parameter(description = "다음 페이지 커서 (첫 페이지는 생략)") String cursor,
             @Parameter(description = "페이지 크기 (1~50, 기본 20)", example = "20") int size);
 
-    @Operation(summary = "내 북마크", description = "북마크한 글 (북마크한 순, 최신순). 삭제된 글은 빠집니다.")
+    @Operation(summary = "내 북마크", description = "북마크한 글 (북마크한 순, 최신순). 삭제된 글, 신고로 숨겨진 남의 글은 빠집니다.")
     ApiResponse<CommunityPostListResponse> getMyBookmarks(
+            Long memberId,
+            @Parameter(description = "다음 페이지 커서 (첫 페이지는 생략)") String cursor,
+            @Parameter(description = "페이지 크기 (1~50, 기본 20)", example = "20") int size);
+
+    @Operation(summary = "댓글 단 글", description = "내가 댓글 단 일반 글 (내가 마지막으로 댓글 단 시각 최신순). 삭제한 댓글만 있는 글, 삭제된 글, 신고로 숨겨진 남의 글은 빠집니다.")
+    ApiResponse<CommunityPostListResponse> getMyCommentedPosts(
             Long memberId,
             @Parameter(description = "다음 페이지 커서 (첫 페이지는 생략)") String cursor,
             @Parameter(description = "페이지 크기 (1~50, 기본 20)", example = "20") int size);
