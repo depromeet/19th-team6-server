@@ -3,10 +3,12 @@ package com.example.demo.repository.shouldibuy;
 import com.example.demo.entity.shouldibuy.ShouldIBuyDecision;
 import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.entity.shouldibuy.ShouldIBuyStatus;
+import com.example.demo.entity.shouldibuy.ShouldIBuyType;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -100,6 +102,23 @@ public interface ShouldIBuyPostRepository extends JpaRepository<ShouldIBuyPost, 
                                      @Param("closedOnly") boolean closedOnly,
                                      @Param("open") ShouldIBuyStatus open,
                                      @Param("now") LocalDateTime now);
+
+    /**
+     * 커뮤니티 피드에 공개된 글 ((created_at, id) 내림차순 커서). filterType 이면 그 유형만.
+     * 커서 다음 = created_at 이 cursorAt 보다 이르거나, 같으면 id 가 idLimit 보다 작은 글.
+     */
+    @Query("""
+            select p from ShouldIBuyPost p
+            where p.communityPublic = true and p.deletedAt is null
+              and (:filterType = false or p.type = :type)
+              and (p.createdAt < :cursorAt or (p.createdAt = :cursorAt and p.id < :idLimit))
+            order by p.createdAt desc, p.id desc
+            """)
+    List<ShouldIBuyPost> findCommunityFeedPage(@Param("filterType") boolean filterType,
+                                               @Param("type") ShouldIBuyType type,
+                                               @Param("cursorAt") LocalDateTime cursorAt,
+                                               @Param("idLimit") long idLimit,
+                                               Pageable pageable);
 
     /** 투표 수 캐시 갱신. 호출 전에 Post 를 잠근 상태여야 한다. 영속성 컨텍스트를 비우므로 이후에는 다시 조회한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
