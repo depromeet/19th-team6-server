@@ -2,6 +2,7 @@ package com.example.demo.dto.shouldibuy;
 
 import com.example.demo.entity.shouldibuy.ShouldIBuyProduct;
 import com.example.demo.entity.transaction.Transaction;
+import com.example.demo.global.validation.UploadedImageUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,11 +27,12 @@ public record ShouldIBuyProductRequest(
         @Pattern(regexp = UrlRules.PATTERN, message = UrlRules.PATTERN_MESSAGE)
         String linkUrl,
 
-        @Schema(description = "사진 URL 0~3장 (http(s), 500자)")
+        @Schema(description = "사진 URL 0~3장 (사진 업로드 API 로 받은 imageUrl, 500자)")
         @Size(max = UrlRules.MAX_IMAGE_COUNT, message = "사진은 최대 3장까지 올릴 수 있어요.")
         List<@NotNull(message = "사진 주소가 비어 있습니다.")
              @Size(max = UrlRules.MAX_LENGTH, message = UrlRules.LENGTH_MESSAGE)
-             @Pattern(regexp = UrlRules.PATTERN, message = UrlRules.PATTERN_MESSAGE) String> imageUrls
+             @Pattern(regexp = UrlRules.PATTERN, message = UrlRules.PATTERN_MESSAGE)
+             @UploadedImageUrl String> imageUrls
 ) {
 
     public List<String> imageUrlsOrEmpty() {

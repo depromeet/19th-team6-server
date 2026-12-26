@@ -58,3 +58,10 @@ chat:
     ping-interval: 30s
     send-time-limit-ms: 5000
     buffer-size-limit: 262144
+
+image:
+  # 비어 있어도 기동하고 presigned URL API 만 503. 자격 증명은 EC2 IAM 역할(DefaultCredentialsProvider)이라 키를 두지 않는다
+  bucket: ${S3_BUCKET:}
+  region: ${AWS_REGION:ap-southeast-2}
+  # 업로드된 사진의 공개 주소 앞부분 (예: https://cdn.example.com). imageUrl = {public-base-url}/{키}
+  public-base-url: ${IMAGE_PUBLIC_BASE_URL:}
