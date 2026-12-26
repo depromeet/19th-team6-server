@@ -7,7 +7,10 @@ import com.example.demo.dto.shouldibuy.DecisionRequest;
 import com.example.demo.dto.shouldibuy.GroupShouldIBuyFilter;
 import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
+import com.example.demo.dto.community.CommunityCursor;
+import com.example.demo.dto.community.CommunityFeedItemType;
 import com.example.demo.dto.shouldibuy.ShouldIBuyGroupResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductResponse;
@@ -28,6 +31,8 @@ import com.example.demo.entity.shouldibuy.ShouldIBuyStatus;
 import com.example.demo.entity.shouldibuy.ShouldIBuyType;
 import com.example.demo.entity.shouldibuy.ShouldIBuyVote;
 import com.example.demo.entity.shouldibuy.VoteType;
+import com.example.demo.exception.community.CommunityErrorCode;
+import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
 import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.exception.CommonErrorCode;
@@ -41,6 +46,7 @@ import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
 import com.example.demo.service.group.ChatMessageRecorder;
 import com.example.demo.service.group.GroupMemberValidator;
 import com.example.demo.service.group.event.ShouldIBuyUpdatedEvent;
+import com.example.demo.service.shouldibuy.ShouldIBuyAccessValidator.ShouldIBuyAccess;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -56,13 +62,17 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 살까말까 작성 · 조회 · 투표 · 결정.
  * <ul>
- *     <li>접근: 작성자, 또는 글이 올라온 그룹의 현재 멤버. 아니면 403.</li>
+ *     <li>접근: 작성자, 글이 올라온 그룹의 현재 멤버, 또는 커뮤니티 공개 글이면 로그인한 누구나. 아니면 403.
+ *         커뮤니티에서 보는 사람(작성자 · 멤버가 아님)에게는 작성자를 커뮤니티 닉네임으로, 그룹 정보는 숨겨서 보여 주고,
+ *         투표하려면 커뮤니티 닉네임이 필요하다 (없으면 409 P003).</li>
+ *     <li>그룹을 하나도 고르지 않으면 커뮤니티에는 공개해야 한다. 커뮤니티 공개는 작성자에게 커뮤니티 닉네임이 필요하다.</li>
  *     <li>투표 / 취소 / 결정 / 수정 / 삭제는 Post 를 PESSIMISTIC_WRITE 로 잠그고 검사한 뒤 처리한다.</li>
  *     <li>투표 / 취소 / 결정 / 수정 / 삭제로 바뀌면 공유된 그룹마다 커밋 후 SHOULD_I_BUY_UPDATED 를 실시간으로 보낸다.</li>
  *     <li>시각은 주입받은 Clock(Asia/Seoul) 기준. 엔티티 검증 예외는 {@link EntityGuard} 로 BusinessException 으로 바꾼다.</li>
@@ -72,6 +82,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class ShouldIBuyService {
+
+    public static final int MAX_PAGE_SIZE = 50;
 
     private final ShouldIBuyPostRepository postRepository;
     private final ShouldIBuyProductRepository productRepository;
@@ -87,11 +99,16 @@ public class ShouldIBuyService {
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
 
-    /** 작성. 올린 그룹마다 SHOULD_I_BUY 채팅 카드를 같은 트랜잭션에서 저장한다. */
+    /** 작성. 올린 그룹마다 SHOULD_I_BUY 채팅 카드를 같은 트랜잭션에서 저장한다. 그룹 없이 커뮤니티에만 올릴 수 있다. */
     public ShouldIBuyDetailResponse create(Long memberId, ShouldIBuyCreateRequest request) {
         LocalDateTime now = now();
+        boolean community = request.communityOrFalse();
+        validatePublishTarget(request.groupIdsOrEmpty(), community);
         validateProductCount(request.type(), request.products().size());
-        List<GroupRoom> groups = getMyGroups(memberId, new LinkedHashSet<>(request.groupIds()));
+        List<GroupRoom> groups = getMyGroups(memberId, new LinkedHashSet<>(request.groupIdsOrEmpty()));
+        if (community) {
+            requireCommunityNickname(memberId);
+        }
 
         Member author = memberRepository.getReferenceById(memberId);
         ShouldIBuyPost post = postRepository.save(guard(() -> ShouldIBuyPost.builder()
@@ -108,7 +125,30 @@ public class ShouldIBuyService {
                     product.linkUrl(), product.imageUrlsOrEmpty(), sortOrder)));
         }
         share(post, author, groups);
+        if (community) {
+            postRepository.updateCommunityPublic(post.getId(), true);
+        }
         return getDetail(post.getId(), memberId);
+    }
+
+    /** 내가 쓴 글 (그룹 · 커뮤니티 공개 모두, 최신순 커서). 커서는 커뮤니티 목록과 같은 형식이다. */
+    @Transactional(readOnly = true)
+    public ShouldIBuyHistoryResponse getMyHistory(Long memberId, String cursor, int size) {
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "size 는 1~" + MAX_PAGE_SIZE + " 사이로 보내 주세요.");
+        }
+        CommunityCursor after = CommunityCursor.decode(cursor);
+        List<ShouldIBuyPost> posts = postRepository.findAuthorPage(memberId, after.createdAt(),
+                after.shouldIBuyIdLimit(), PageRequest.of(0, size + 1));
+        boolean hasNext = posts.size() > size;
+        List<ShouldIBuyPost> items = hasNext ? posts.subList(0, size) : posts;
+        String nextCursor = null;
+        if (hasNext) {
+            ShouldIBuyPost last = items.get(items.size() - 1);
+            nextCursor = CommunityCursor.encode(last.getCreatedAt(), CommunityFeedItemType.SHOULD_I_BUY, last.getId());
+        }
+        return new ShouldIBuyHistoryResponse(assembler.toSummaries(items, memberId, now()), hasNext, nextCursor);
     }
 
     /** 탭별 투표 중인 글. 두 탭의 개수를 함께 준다. */
@@ -131,10 +171,17 @@ public class ShouldIBuyService {
                 memberId, now);
     }
 
+    /** 커뮤니티에서 보는 사람에게는 작성자를 커뮤니티 닉네임으로 보여 주고 공유 그룹은 비운다. */
     @Transactional(readOnly = true)
     public ShouldIBuyDetailResponse getDetail(Long postId, Long memberId) {
-        ShouldIBuyPost post = accessValidator.getAccessiblePost(postId, memberId);
-        ShouldIBuySummaryResponse summary = assembler.toSummaries(List.of(post), memberId, now()).get(0);
+        ShouldIBuyAccess access = accessValidator.getAccess(postId, memberId);
+        ShouldIBuyPost post = access.post();
+        boolean communityView = access.viewer().isCommunity();
+        ShouldIBuySummaryResponse summary = assembler.toSummaries(List.of(post), memberId, now(), communityView)
+                .get(0);
+        if (communityView) {
+            return new ShouldIBuyDetailResponse(summary, List.of());
+        }
         List<ShouldIBuyGroupResponse> groups = shareRepository
                 .findSharedGroupsVisibleTo(postId, post.getAuthor().getId(), memberId).stream()
                 .map(ShouldIBuyGroupResponse::from)
@@ -158,7 +205,8 @@ public class ShouldIBuyService {
 
     /**
      * 수정 (작성자만, 결정 전만). 요청은 수정 후의 전체 값이다.
-     * 투표가 있으면 상품명 · 가격 · 사진 · 공개 그룹이 기존 값과 같아야 하고(다르면 409), 제목 · 내용 · 링크만 바뀐다.
+     * 투표가 있으면 상품명 · 가격 · 사진 · 공개 그룹 · 커뮤니티 공개가 기존 값과 같아야 하고(다르면 409),
+     * 제목 · 내용 · 링크만 바뀐다. 그룹을 모두 빼면 커뮤니티에는 공개해야 한다.
      * 공개 그룹은 작성자가 지금 속한 그룹의 공유만 대상으로 한다 (나간 그룹의 공유는 그대로 둔다).
      */
     public ShouldIBuyDetailResponse update(Long postId, Long memberId, ShouldIBuyUpdateRequest request) {
@@ -185,13 +233,19 @@ public class ShouldIBuyService {
         Set<Long> currentGroupIds = editableShares.stream()
                 .map(share -> share.getGroup().getId())
                 .collect(Collectors.toSet());
-        Set<Long> requestedGroupIds = new LinkedHashSet<>(request.groupIds());
+        Set<Long> requestedGroupIds = new LinkedHashSet<>(request.groupIdsOrEmpty());
+        boolean community = request.communityOrFalse();
+        boolean communityChanged = community != Boolean.TRUE.equals(post.getCommunityPublic());
+        validatePublishTarget(requestedGroupIds, community);
 
         // 수정 전 공유 그룹 전부 (빠지는 그룹 · 작성자가 나간 그룹 포함) + 새로 추가되는 그룹
         Set<Long> notifyGroupIds = shares.stream().map(share -> share.getGroup().getId())
                 .collect(Collectors.toCollection(HashSet::new));
         if (post.hasVotes()) {
             validateLockedFieldsUnchanged(request, products, currentGroupIds, requestedGroupIds);
+            if (communityChanged) {
+                throw new BusinessException(ShouldIBuyErrorCode.LOCKED_AFTER_VOTE);
+            }
             guard(() -> post.updateText(request.title(), request.content()));
             for (ShouldIBuyProductUpdateRequest item : request.products()) {
                 guard(() -> products.get(item.productId()).updateLink(item.linkUrl()));
@@ -200,6 +254,9 @@ public class ShouldIBuyService {
             return getDetail(postId, memberId);
         }
 
+        if (communityChanged && community) {
+            requireCommunityNickname(memberId);
+        }
         guard(() -> post.updateText(request.title(), request.content()));
         for (ShouldIBuyProductUpdateRequest item : request.products()) {
             guard(() -> products.get(item.productId())
@@ -212,6 +269,9 @@ public class ShouldIBuyService {
                 .filter(share -> !requestedGroupIds.contains(share.getGroup().getId()))
                 .forEach(shareRepository::delete);
         share(post, post.getAuthor(), addedGroups);
+        if (communityChanged) {
+            postRepository.updateCommunityPublic(postId, community);
+        }
         addedGroups.forEach(group -> notifyGroupIds.add(group.getId()));
         publishUpdated(postId, notifyGroupIds);
         return getDetail(postId, memberId);
@@ -229,7 +289,7 @@ public class ShouldIBuyService {
     /** 투표 또는 재투표. 같은 값으로 다시 보내면 아무것도 바뀌지 않는다. */
     public ShouldIBuyDetailResponse vote(Long postId, Long memberId, VoteRequest request) {
         LocalDateTime now = now();
-        ShouldIBuyPost post = getLockedPostForVoter(postId, memberId, now);
+        ShouldIBuyPost post = getLockedPostForVoter(postId, memberId, now, true);
         VoteType voteType = null;
         ShouldIBuyProduct product = null;
         if (post.isChoice()) {
@@ -275,7 +335,7 @@ public class ShouldIBuyService {
 
     /** 투표 취소. 투표하지 않았으면 아무것도 하지 않는다. */
     public ShouldIBuyDetailResponse cancelVote(Long postId, Long memberId) {
-        ShouldIBuyPost post = getLockedPostForVoter(postId, memberId, now());
+        ShouldIBuyPost post = getLockedPostForVoter(postId, memberId, now(), false);
         voteRepository.findByShouldIBuyPostIdAndMemberId(post.getId(), memberId).ifPresent(vote -> {
             VoteCounts counts = new VoteCounts();
             counts.add(vote.getVoteType(), vote.getProduct(), -1);
@@ -349,17 +409,39 @@ public class ShouldIBuyService {
         return post;
     }
 
-    /** 투표 / 취소 가능 여부: 접근 가능, 작성자 아님, 결정 전이고 마감 시간 전 */
-    private ShouldIBuyPost getLockedPostForVoter(Long postId, Long memberId, LocalDateTime now) {
+    /**
+     * 투표 / 취소 가능 여부: 접근 가능, 작성자 아님, 결정 전이고 마감 시간 전.
+     * requireNickname 이면 커뮤니티 사용자(멤버 아님)는 커뮤니티 닉네임이 있어야 한다.
+     */
+    private ShouldIBuyPost getLockedPostForVoter(Long postId, Long memberId, LocalDateTime now,
+                                                 boolean requireNickname) {
         ShouldIBuyPost post = getLockedPost(postId);
-        validateAccess(post, memberId);
+        ShouldIBuyViewer viewer = accessValidator.validateAccess(post, memberId);
         if (post.isAuthor(memberId)) {
             throw new BusinessException(ShouldIBuyErrorCode.AUTHOR_CANNOT_VOTE);
         }
         if (post.isClosed() || post.isExpired(now)) {
             throw new BusinessException(ShouldIBuyErrorCode.VOTE_CLOSED);
         }
+        if (requireNickname && viewer.isCommunity()) {
+            requireCommunityNickname(memberId);
+        }
         return post;
+    }
+
+    private void requireCommunityNickname(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND));
+        if (!member.hasCommunityNickname()) {
+            throw new BusinessException(CommunityErrorCode.COMMUNITY_NICKNAME_REQUIRED);
+        }
+    }
+
+    /** 그룹을 하나도 고르지 않으면 커뮤니티에는 공개해야 한다 (DTO 도 검사하지만 서비스에서도 막는다). */
+    private static void validatePublishTarget(Collection<Long> groupIds, boolean community) {
+        if (groupIds.isEmpty() && !community) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "올릴 그룹을 고르거나 커뮤니티에 공개해 주세요.");
+        }
     }
 
     private ShouldIBuyProduct getProductOf(ShouldIBuyPost post, Long productId) {
