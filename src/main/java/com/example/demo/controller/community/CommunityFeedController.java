@@ -25,7 +25,7 @@ public class CommunityFeedController implements CommunityFeedApi {
                                                       @RequestParam(defaultValue = "ALL") CommunityFeedTab tab,
                                                       @RequestParam(required = false) String cursor,
                                                       @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.success(feedService.getFeed(tab, cursor, size));
+        return ApiResponse.success(feedService.getFeed(memberId, tab, cursor, size));
     }
 
     @GetMapping("/community/search")
@@ -33,7 +33,7 @@ public class CommunityFeedController implements CommunityFeedApi {
     public ApiResponse<CommunityPostListResponse> search(@LoginMember Long memberId, @RequestParam String q,
                                                          @RequestParam(required = false) String cursor,
                                                          @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.success(feedService.search(q, cursor, size));
+        return ApiResponse.success(feedService.search(memberId, q, cursor, size));
     }
 
     @GetMapping("/members/me/community/posts")
@@ -50,5 +50,13 @@ public class CommunityFeedController implements CommunityFeedApi {
                                                                  @RequestParam(required = false) String cursor,
                                                                  @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.success(feedService.getMyBookmarks(memberId, cursor, size));
+    }
+
+    @GetMapping("/members/me/community/commented-posts")
+    @Override
+    public ApiResponse<CommunityPostListResponse> getMyCommentedPosts(@LoginMember Long memberId,
+                                                                      @RequestParam(required = false) String cursor,
+                                                                      @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(feedService.getMyCommentedPosts(memberId, cursor, size));
     }
 }

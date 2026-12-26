@@ -14,6 +14,7 @@ import com.example.demo.repository.community.CommunityPostRepository;
 import com.example.demo.repository.shouldibuy.PostCount;
 import com.example.demo.repository.shouldibuy.ShouldIBuyCommentRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyProductRepository;
+import com.example.demo.service.report.ReportVisibility;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Component;
 /**
  * 커뮤니티 목록 항목 조립. 글 수와 상관없이 종류별 쿼리 2번으로 채운다.
  * 일반 글: 사진 / 댓글 수. 살까말까: 상품+사진 / 댓글 수.
+ * 일반 글 댓글 수는 삭제된 댓글과 신고로 숨겨진 댓글을 뺀 수다.
  */
 @Component
 @RequiredArgsConstructor
@@ -91,7 +93,7 @@ class CommunityAssembler {
     }
 
     private Map<Long, Long> commentCounts(List<Long> postIds) {
-        return commentRepository.countByPostIds(postIds).stream()
+        return commentRepository.countByPostIds(postIds, ReportVisibility.HIDE_THRESHOLD).stream()
                 .collect(Collectors.toMap(CommunityPostCount::postId, CommunityPostCount::count));
     }
 

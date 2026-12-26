@@ -55,7 +55,7 @@ class CommunityFeedControllerTest {
 
     @Test
     void 피드는_기본_ALL_20개이고_항목마다_type을_준다() throws Exception {
-        given(feedService.getFeed(CommunityFeedTab.ALL, null, 20)).willReturn(new CommunityFeedResponse(List.of(
+        given(feedService.getFeed(MEMBER_ID, CommunityFeedTab.ALL, null, 20)).willReturn(new CommunityFeedResponse(List.of(
                 CommunityFeedItemResponse.of(new CommunityShouldIBuySummaryResponse(5L, ShouldIBuyType.CHOICE,
                         "뭐 살까", ShouldIBuyState.DECIDED, "https://img/p", 1, AT)),
                 CommunityFeedItemResponse.of(POST)), true, "next"));
@@ -72,7 +72,7 @@ class CommunityFeedControllerTest {
 
     @Test
     void 피드_탭과_커서를_넘긴다() throws Exception {
-        given(feedService.getFeed(CommunityFeedTab.WHAT_TO_BUY, "abc", 10))
+        given(feedService.getFeed(MEMBER_ID, CommunityFeedTab.WHAT_TO_BUY, "abc", 10))
                 .willReturn(new CommunityFeedResponse(List.of(), false, null));
 
         mockMvc.perform(auth(get("/api/v1/community/feed?tab=WHAT_TO_BUY&cursor=abc&size=10")))
@@ -93,12 +93,13 @@ class CommunityFeedControllerTest {
     @Test
     void 검색과_내_커뮤니티() throws Exception {
         CommunityPostListResponse list = new CommunityPostListResponse(List.of(POST), false, null);
-        given(feedService.search("장보기", null, 20)).willReturn(list);
+        given(feedService.search(MEMBER_ID, "장보기", null, 20)).willReturn(list);
         given(feedService.getMyPosts(MEMBER_ID, null, 20)).willReturn(list);
         given(feedService.getMyBookmarks(MEMBER_ID, "c", 20)).willReturn(list);
+        given(feedService.getMyCommentedPosts(MEMBER_ID, null, 20)).willReturn(list);
 
         for (String url : List.of("/api/v1/community/search?q=장보기", "/api/v1/members/me/community/posts",
-                "/api/v1/members/me/community/bookmarks?cursor=c")) {
+                "/api/v1/members/me/community/bookmarks?cursor=c", "/api/v1/members/me/community/commented-posts")) {
             mockMvc.perform(auth(get(url)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items[0].id").value(1))

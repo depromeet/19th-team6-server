@@ -105,16 +105,22 @@ public interface ShouldIBuyPostRepository extends JpaRepository<ShouldIBuyPost, 
 
     /**
      * 커뮤니티 피드에 공개된 글 ((created_at, id) 내림차순 커서). filterType 이면 그 유형만.
+     * 신고가 threshold 건 이상 쌓인 글은 작성자(viewerId) 본인이 아니면 빠진다.
      * 커서 다음 = created_at 이 cursorAt 보다 이르거나, 같으면 id 가 idLimit 보다 작은 글.
      */
     @Query("""
             select p from ShouldIBuyPost p
             where p.communityPublic = true and p.deletedAt is null
               and (:filterType = false or p.type = :type)
+              and (p.author.id = :viewerId or (select count(r) from Report r
+                    where r.targetType = com.example.demo.entity.report.ReportTargetType.SHOULD_I_BUY
+                      and r.targetId = p.id) < :threshold)
               and (p.createdAt < :cursorAt or (p.createdAt = :cursorAt and p.id < :idLimit))
             order by p.createdAt desc, p.id desc
             """)
-    List<ShouldIBuyPost> findCommunityFeedPage(@Param("filterType") boolean filterType,
+    List<ShouldIBuyPost> findCommunityFeedPage(@Param("viewerId") Long viewerId,
+                                               @Param("threshold") long threshold,
+                                               @Param("filterType") boolean filterType,
                                                @Param("type") ShouldIBuyType type,
                                                @Param("cursorAt") LocalDateTime cursorAt,
                                                @Param("idLimit") long idLimit,
