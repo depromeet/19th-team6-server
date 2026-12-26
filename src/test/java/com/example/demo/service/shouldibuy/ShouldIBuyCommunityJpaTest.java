@@ -335,6 +335,41 @@ class ShouldIBuyCommunityJpaTest {
     }
 
     @Test
+    void 수정할_때_community를_생략하면_기존_공개_여부를_유지한다() {
+        ShouldIBuyDetailResponse created = create(List.of(), true);
+        Long postId = created.shouldIBuy().id();
+
+        // 그룹 없이 커뮤니티에만 올린 글도 community 없이 수정할 수 있다
+        ShouldIBuyDetailResponse updated = service.update(postId, authorId, update(created, List.of(), null));
+        assertThat(updated.shouldIBuy().community()).isTrue();
+        assertThat(updated.shouldIBuy().title()).isEqualTo("에어팟 살까 (수정)");
+        assertThat(service.getDetail(postId, strangerId).shouldIBuy().id()).isEqualTo(postId);
+
+        // 그룹을 추가해도 커뮤니티 공개는 그대로
+        assertThat(service.update(postId, authorId, update(created, List.of(groupA), null)).shouldIBuy().community())
+                .isTrue();
+
+        // 비공개 글을 community 없이 그룹을 모두 빼면 400
+        ShouldIBuyDetailResponse groupOnly = create(List.of(groupA), false);
+        assertError(() -> service.update(groupOnly.shouldIBuy().id(), authorId, update(groupOnly, List.of(), null)),
+                CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(service.update(groupOnly.shouldIBuy().id(), authorId, update(groupOnly, List.of(groupA), null))
+                .shouldIBuy().community()).isFalse();
+    }
+
+    @Test
+    void 투표_후에도_community_없이_제목을_수정할_수_있다() {
+        ShouldIBuyDetailResponse created = create(List.of(groupA), true);
+        Long postId = created.shouldIBuy().id();
+        service.vote(postId, strangerId, new VoteRequest(VoteChoice.BUY, null));
+
+        ShouldIBuyDetailResponse updated = service.update(postId, authorId, update(created, List.of(groupA), null));
+        assertThat(updated.shouldIBuy().title()).isEqualTo("에어팟 살까 (수정)");
+        assertThat(updated.shouldIBuy().community()).isTrue();
+        assertThat(service.getDetail(postId, strangerId).shouldIBuy().id()).isEqualTo(postId);
+    }
+
+    @Test
     void 커뮤니티_공개를_끄면_비멤버는_다시_403() {
         ShouldIBuyDetailResponse created = create(List.of(groupA), true);
         Long postId = created.shouldIBuy().id();
@@ -386,7 +421,7 @@ class ShouldIBuyCommunityJpaTest {
     }
 
     private static ShouldIBuyUpdateRequest update(ShouldIBuyDetailResponse created, List<Long> groupIds,
-                                                  boolean community) {
+                                                  Boolean community) {
         var product = created.shouldIBuy().products().get(0);
         return new ShouldIBuyUpdateRequest("에어팟 살까 (수정)", null,
                 List.of(new ShouldIBuyProductUpdateRequest(product.id(), product.name(), product.price(),

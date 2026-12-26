@@ -14,6 +14,7 @@ import java.util.List;
 /**
  * 수정 후의 전체 값을 보낸다 (content · linkUrl · name 이 null 이면 비움). 유형 · 마감 시간은 바꿀 수 없다.
  * 투표가 있으면 상품명 · 가격 · 사진 · 공개 그룹 · 커뮤니티 공개는 기존 값과 같아야 한다 (다르면 409).
+ * community 를 생략(null)하면 기존 커뮤니티 공개 여부를 그대로 유지한다.
  */
 public record ShouldIBuyUpdateRequest(
         @Schema(description = "제목 (30자)", example = "에어팟 살까 말까")
@@ -33,7 +34,7 @@ public record ShouldIBuyUpdateRequest(
                 example = "[1, 2]", nullable = true)
         List<@NotNull Long> groupIds,
 
-        @Schema(description = "커뮤니티에 공개할지 (생략하면 false = 공개 안 함)", example = "false", nullable = true)
+        @Schema(description = "커뮤니티에 공개할지 (생략하면 기존 값 유지)", example = "false", nullable = true)
         Boolean community
 ) {
 
@@ -43,16 +44,20 @@ public record ShouldIBuyUpdateRequest(
         this(title, content, products, groupIds, null);
     }
 
-    /** 그룹을 하나 이상 고르거나 커뮤니티에 공개해야 한다. */
+    /**
+     * 그룹을 하나 이상 고르거나 커뮤니티에 공개해야 한다.
+     * community 를 생략하면 기존 값에 따라 달라지므로 서비스에서 검사한다.
+     */
     @JsonIgnore
     @Schema(hidden = true)
     @AssertTrue(message = "올릴 그룹을 고르거나 커뮤니티에 공개해 주세요.")
     public boolean isPublishTargetSelected() {
-        return communityOrFalse() || !groupIdsOrEmpty().isEmpty();
+        return community == null || community || !groupIdsOrEmpty().isEmpty();
     }
 
-    public boolean communityOrFalse() {
-        return Boolean.TRUE.equals(community);
+    /** 수정 후의 커뮤니티 공개 여부. 생략하면 기존 값 유지. */
+    public boolean communityOr(boolean current) {
+        return community == null ? current : community;
     }
 
     public List<Long> groupIdsOrEmpty() {

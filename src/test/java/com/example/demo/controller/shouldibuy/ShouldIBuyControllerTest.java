@@ -199,8 +199,12 @@ class ShouldIBuyControllerTest {
                     .andExpect(jsonPath("$.code").value("C001"));
         }
         mockMvc.perform(auth(patch("/api/v1/should-i-buys/1"))
-                        .content("{\"title\":\"제목\",\"products\":[{\"productId\":10,\"price\":1000}],\"groupIds\":[]}"))
+                        .content("{\"title\":\"제목\",\"products\":[{\"productId\":10,\"price\":1000}],\"groupIds\":[],\"community\":false}"))
                 .andExpect(status().isBadRequest());
+        // 수정에서 community 를 생략하면 기존 값을 따르므로 DTO 에서는 막지 않는다 (서비스가 판단)
+        mockMvc.perform(auth(patch("/api/v1/should-i-buys/1"))
+                        .content("{\"title\":\"제목\",\"products\":[{\"productId\":10,\"price\":1000}],\"groupIds\":[]}"))
+                .andExpect(status().isOk());
     }
 
     @Test

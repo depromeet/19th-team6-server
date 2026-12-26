@@ -234,8 +234,9 @@ public class ShouldIBuyService {
                 .map(share -> share.getGroup().getId())
                 .collect(Collectors.toSet());
         Set<Long> requestedGroupIds = new LinkedHashSet<>(request.groupIdsOrEmpty());
-        boolean community = request.communityOrFalse();
-        boolean communityChanged = community != Boolean.TRUE.equals(post.getCommunityPublic());
+        boolean currentCommunity = Boolean.TRUE.equals(post.getCommunityPublic());
+        boolean community = request.communityOr(currentCommunity);
+        boolean communityChanged = community != currentCommunity;
         validatePublishTarget(requestedGroupIds, community);
 
         // 수정 전 공유 그룹 전부 (빠지는 그룹 · 작성자가 나간 그룹 포함) + 새로 추가되는 그룹
