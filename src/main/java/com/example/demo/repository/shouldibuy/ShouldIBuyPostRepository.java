@@ -126,6 +126,26 @@ public interface ShouldIBuyPostRepository extends JpaRepository<ShouldIBuyPost, 
                                                @Param("idLimit") long idLimit,
                                                Pageable pageable);
 
+    /** 내가 쓴 글 (그룹 · 커뮤니티 공개 모두, (created_at, id) 내림차순 커서) */
+    @Query("""
+            select p from ShouldIBuyPost p join fetch p.author
+            where p.author.id = :authorId and p.deletedAt is null
+              and (p.createdAt < :cursorAt or (p.createdAt = :cursorAt and p.id < :idLimit))
+            order by p.createdAt desc, p.id desc
+            """)
+    List<ShouldIBuyPost> findAuthorPage(@Param("authorId") Long authorId,
+                                        @Param("cursorAt") LocalDateTime cursorAt,
+                                        @Param("idLimit") long idLimit,
+                                        Pageable pageable);
+
+    /**
+     * 커뮤니티 공개 여부 저장 (엔티티에 변경 메서드가 없어 UPDATE 로 바꾼다).
+     * 영속성 컨텍스트를 비우므로 이후에는 다시 조회한다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ShouldIBuyPost p set p.communityPublic = :communityPublic where p.id = :id")
+    int updateCommunityPublic(@Param("id") Long id, @Param("communityPublic") boolean communityPublic);
+
     /** 투표 수 캐시 갱신. 호출 전에 Post 를 잠근 상태여야 한다. 영속성 컨텍스트를 비우므로 이후에는 다시 조회한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

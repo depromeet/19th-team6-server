@@ -16,6 +16,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.demo.dto.shouldibuy.DecisionOutcome;
 import com.example.demo.dto.shouldibuy.DecisionRequest;
 import com.example.demo.dto.shouldibuy.GroupShouldIBuyFilter;
+import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
+import com.example.demo.dto.shouldibuy.ShouldIBuyDuration;
+import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
+import com.example.demo.entity.shouldibuy.ShouldIBuyType;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.VoteChoice;
@@ -174,6 +179,39 @@ class ShouldIBuyControllerTest {
         mockMvc.perform(auth(patch("/api/v1/should-i-buys/1")).content(body))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(shouldIBuyService);
+    }
+
+    @Test
+    void 그룹_없이_커뮤니티에만_올리는_요청은_통과하고_둘_다_없으면_400() throws Exception {
+        String communityOnly = """
+                {"type":"BUY_OR_NOT","title":"제목","products":[{"price":1000}],"groupIds":[],"duration":"H24","community":true}
+                """;
+        mockMvc.perform(auth(post("/api/v1/should-i-buys")).content(communityOnly))
+                .andExpect(status().isOk());
+        verify(shouldIBuyService).create(MEMBER_ID, new ShouldIBuyCreateRequest(ShouldIBuyType.BUY_OR_NOT, "제목", null,
+                List.of(new ShouldIBuyProductRequest(null, 1000, null, null)), List.of(), ShouldIBuyDuration.H24, true));
+
+        for (String body : List.of(
+                "{\"type\":\"BUY_OR_NOT\",\"title\":\"제목\",\"products\":[{\"price\":1000}],\"duration\":\"H24\",\"community\":false}",
+                "{\"type\":\"BUY_OR_NOT\",\"title\":\"제목\",\"products\":[{\"price\":1000}],\"duration\":\"H24\"}")) {
+            mockMvc.perform(auth(post("/api/v1/should-i-buys")).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("C001"));
+        }
+        mockMvc.perform(auth(patch("/api/v1/should-i-buys/1"))
+                        .content("{\"title\":\"제목\",\"products\":[{\"productId\":10,\"price\":1000}],\"groupIds\":[]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 내_살까말까_기록() throws Exception {
+        given(shouldIBuyService.getMyHistory(MEMBER_ID, "c", 5))
+                .willReturn(new ShouldIBuyHistoryResponse(List.of(), true, "next"));
+
+        mockMvc.perform(auth(get("/api/v1/members/me/should-i-buys?cursor=c&size=5")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hasNext").value(true))
+                .andExpect(jsonPath("$.data.nextCursor").value("next"));
     }
 
     private static String createBody(String linkUrl, String imageUrls) {
