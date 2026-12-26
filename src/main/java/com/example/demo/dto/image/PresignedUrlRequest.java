@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record PresignedUrlRequest(
-        @Schema(description = "사진을 쓸 곳: SHOULD_I_BUY(살까말까 상품) / COMMENT(댓글) / CHAT(채팅)", example = "SHOULD_I_BUY")
+        @Schema(description = "사진을 쓸 곳: SHOULD_I_BUY(살까말까 상품) / COMMENT(댓글) / CHAT(채팅) / COMMUNITY(커뮤니티 글)", example = "SHOULD_I_BUY")
         @NotNull(message = "사진을 쓸 곳을 선택해 주세요.")
         ImagePurpose purpose,
 

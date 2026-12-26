@@ -32,7 +32,10 @@ import org.hibernate.annotations.SQLRestriction;
 @Entity
 @Table(
         name = "should_i_buy_post",
-        indexes = @Index(name = "idx_should_i_buy_post_status_closes", columnList = "status, closes_at")
+        indexes = {
+                @Index(name = "idx_should_i_buy_post_status_closes", columnList = "status, closes_at"),
+                @Index(name = "idx_should_i_buy_post_community", columnList = "community_public, created_at, id")
+        }
 )
 @SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -102,6 +105,10 @@ public class ShouldIBuyPost extends BaseCreatedTimeEntity {
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
+
+    /** 커뮤니티 피드에 공개하는지 (true 만 공개, 기존 글은 null). 작성 API 연결은 별도 작업. */
+    @Column(name = "community_public")
+    private Boolean communityPublic;
 
     @Builder
     private ShouldIBuyPost(Member author, ShouldIBuyType type, String title, String content, LocalDateTime closesAt) {

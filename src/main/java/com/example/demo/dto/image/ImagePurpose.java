@@ -6,7 +6,8 @@ import java.util.Locale;
 public enum ImagePurpose {
     SHOULD_I_BUY,
     COMMENT,
-    CHAT;
+    CHAT,
+    COMMUNITY;
 
     public String keyPrefix() {
         return name().toLowerCase(Locale.ROOT);
