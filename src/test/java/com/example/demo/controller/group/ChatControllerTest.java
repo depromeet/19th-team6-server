@@ -108,7 +108,7 @@ class ChatControllerTest {
 
         mockMvc.perform(auth(get("/api/v1/groups/1/messages")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.messages[0].createdAt").value("2026-12-20T10:15:00"));
+                .andExpect(jsonPath("$.data.messages[0].createdAt").value("2026-12-20T10:15:00+09:00"));
     }
 
     @Test

@@ -74,7 +74,7 @@ class ImageControllerTest {
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].uploadUrl").value("https://s3/put-1"))
                 .andExpect(jsonPath("$.data[0].imageUrl").value("https://cdn/1.jpg"))
-                .andExpect(jsonPath("$.data[0].expiresAt").value("2026-12-25T12:05:00"))
+                .andExpect(jsonPath("$.data[0].expiresAt").value("2026-12-25T12:05:00+09:00"))
                 .andExpect(jsonPath("$.data[1].imageUrl").value("https://cdn/2.png"));
     }
 

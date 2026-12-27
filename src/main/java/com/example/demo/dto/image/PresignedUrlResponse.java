@@ -11,7 +11,7 @@ public record PresignedUrlResponse(
                 example = "https://cdn.example.com/should_i_buy/7/2026/12/25/0b6f…e1.jpg")
         String imageUrl,
 
-        @Schema(description = "uploadUrl 만료 시각 (한국 시간, 발급 후 5분)", example = "2026-12-25T12:05:00")
+        @Schema(description = "uploadUrl 만료 시각 (한국 시간, 발급 후 5분)", example = "2026-12-25T12:05:00+09:00")
         LocalDateTime expiresAt
 ) {
 }
