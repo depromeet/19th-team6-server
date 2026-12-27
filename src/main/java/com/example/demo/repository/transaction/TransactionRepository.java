@@ -1,6 +1,7 @@
 package com.example.demo.repository.transaction;
 
 import com.example.demo.entity.transaction.Transaction;
+import com.example.demo.entity.transaction.TransactionType;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -31,6 +32,32 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     List<CategoryExpenseSum> sumExpenseByCategory(@Param("memberId") Long memberId,
                                                   @Param("start") LocalDate start,
                                                   @Param("end") LocalDate end);
+
+    /** 기간 내 한 타입(지출 / 수입) 합계 */
+    @Query("""
+            select coalesce(sum(t.amount), 0) from Transaction t
+             where t.member.id = :memberId and t.type = :type and t.date between :start and :end
+            """)
+    long sumAmount(@Param("memberId") Long memberId, @Param("type") TransactionType type,
+                   @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /** 통계 카테고리 상세: 기간 내 한 카테고리의 날짜별 합계 (날짜 오름차순) */
+    @Query("""
+            select new com.example.demo.repository.transaction.DateAmountSum(t.date, sum(t.amount))
+              from Transaction t
+             where t.member.id = :memberId and t.category.id = :categoryId
+               and t.date between :start and :end
+             group by t.date
+             order by t.date
+            """)
+    List<DateAmountSum> sumAmountByDate(@Param("memberId") Long memberId, @Param("categoryId") Long categoryId,
+                                        @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    @EntityGraph(attributePaths = "category")
+    List<Transaction> findAllByMemberIdAndCategoryIdAndDateBetweenOrderByDateDescIdDesc(Long memberId,
+                                                                                        Long categoryId,
+                                                                                        LocalDate start,
+                                                                                        LocalDate end);
 
     /**
      * 카테고리 삭제 시 내역을 같은 타입의 '기타'로 옮긴다. 타입이 같아 요약 금액은 바뀌지 않는다.

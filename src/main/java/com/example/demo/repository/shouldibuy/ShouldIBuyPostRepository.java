@@ -87,6 +87,18 @@ public interface ShouldIBuyPostRepository extends JpaRepository<ShouldIBuyPost, 
                                               @Param("now") LocalDateTime now);
 
     /**
+     * 통계: 기간 [from, to) 에 결정한 내 글. 결정 시각은 closedAt, 비어 있으면(예전 데이터) closesAt 으로 본다.
+     */
+    @Query("""
+            select p from ShouldIBuyPost p
+            where p.author.id = :memberId and p.deletedAt is null and p.decision is not null
+              and coalesce(p.closedAt, p.closesAt) >= :from and coalesce(p.closedAt, p.closesAt) < :to
+            """)
+    List<ShouldIBuyPost> findMyDecidedBetween(@Param("memberId") Long memberId,
+                                              @Param("from") LocalDateTime from,
+                                              @Param("to") LocalDateTime to);
+
+    /**
      * 그룹에 올라온 글 (최신순). 조건은 플래그로 켠다:
      * decision(BOUGHT / NOT_BOUGHT), openOnly(투표 중), closedOnly(시간 지남 또는 결정됨).
      */

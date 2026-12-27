@@ -100,8 +100,9 @@ public class LedgerService {
 
     /**
      * 그 달 요약 행. 아직 없으면(기록 · 목표 설정 전) 저장하지 않고 직전 달 목표를 이어받은 미리보기를 만든다.
+     * 통계(하루 목표로 아낀 일수 계산)에서도 쓴다.
      */
-    private MonthlySummary findOrPreview(Long memberId, YearMonth yearMonth) {
+    public MonthlySummary findOrPreview(Long memberId, YearMonth yearMonth) {
         LocalDate month = yearMonth.atDay(1);
         return monthlySummaryRepository.findByMemberIdAndMonth(memberId, month)
                 .orElseGet(() -> monthlySummaryRepository.findFirstByMemberIdAndMonthBeforeOrderByMonthDesc(memberId, month)
