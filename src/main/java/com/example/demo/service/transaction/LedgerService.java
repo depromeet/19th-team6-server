@@ -1,5 +1,6 @@
 package com.example.demo.service.transaction;
 
+import com.example.demo.dto.transaction.BudgetAmountResponse;
 import com.example.demo.dto.transaction.BudgetResponse;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse;
 import com.example.demo.dto.transaction.MonthlyRecapResponse;
@@ -51,6 +52,11 @@ public class LedgerService {
 
         return new MonthlyLedgerResponse(yearMonth, monthly.getBudgetAmount(), monthly.getDailyGoal(),
                 monthly.getRemainingBudget(), monthly.getTotalExpense(), monthly.getTotalIncome(), days);
+    }
+
+    /** 지난 달 · 이번 달 · 미래 달 모두 조회할 수 있다. 요약 행이 없어도 새로 저장하지 않는다. */
+    public BudgetAmountResponse getBudget(Long memberId, YearMonth yearMonth) {
+        return new BudgetAmountResponse(yearMonth, findOrPreview(memberId, yearMonth).getBudgetAmount());
     }
 
     /** 이번 달 · 미래 달만 설정할 수 있다. 하루 목표 · 달성 여부는 계산값이라 그 달 지난 날짜까지 바로 반영된다. */

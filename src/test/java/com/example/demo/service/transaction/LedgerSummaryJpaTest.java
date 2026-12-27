@@ -250,6 +250,21 @@ class LedgerSummaryJpaTest {
     }
 
     @Test
+    void 목표_조회는_요약_행을_새로_만들지_않는다() {
+        // 목표를 정한 적이 없으면 null, 행도 생기지 않는다
+        assertThat(ledgerService.getBudget(memberId, YearMonth.of(2026, 12)).budgetAmount()).isNull();
+        assertThat(monthlySummaryRepository.count()).isZero();
+
+        ledgerService.updateBudget(memberId, YearMonth.of(2026, 12), 450_000);
+
+        assertThat(ledgerService.getBudget(memberId, YearMonth.of(2026, 12)).budgetAmount()).isEqualTo(450_000);
+        // 이후 달은 12월 목표를 이어받고, 이전 달은 이어받을 목표가 없어 null
+        assertThat(ledgerService.getBudget(memberId, YearMonth.of(2027, 3)).budgetAmount()).isEqualTo(450_000);
+        assertThat(ledgerService.getBudget(memberId, YearMonth.of(2026, 11)).budgetAmount()).isNull();
+        assertThat(monthlySummaryRepository.count()).isEqualTo(1);
+    }
+
+    @Test
     void 기록_전에_목표부터_설정해도_이후_기록이_같은_행에_더해진다() {
         ledgerService.updateBudget(memberId, YearMonth.of(2026, 12), 310_000);
         create(TransactionType.EXPENSE, foodId, 5_000, DEC_18);

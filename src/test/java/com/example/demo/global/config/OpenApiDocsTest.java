@@ -27,6 +27,7 @@ class OpenApiDocsTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(docs).contains("/api/v1/transactions", "/api/v1/categories", "/api/v1/ledger/monthly",
+                "/api/v1/ledger/budget",
                 "/api/v1/transactions/from-favorite/{favoriteId}");
         assertThat(docs).doesNotContain("\"name\":\"memberId\"");
         assertThat(docs).contains("\"name\":\"yearMonth\"");
