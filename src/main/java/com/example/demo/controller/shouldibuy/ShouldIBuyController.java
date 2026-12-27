@@ -4,6 +4,7 @@ import com.example.demo.dto.shouldibuy.DecisionRequest;
 import com.example.demo.dto.shouldibuy.GroupShouldIBuyFilter;
 import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
@@ -102,5 +103,13 @@ public class ShouldIBuyController implements ShouldIBuyApi {
             @LoginMember Long memberId, @PathVariable Long groupId,
             @RequestParam(defaultValue = "ALL") GroupShouldIBuyFilter filter) {
         return ApiResponse.success(shouldIBuyService.getGroupList(groupId, memberId, filter));
+    }
+
+    @GetMapping("/members/me/should-i-buys")
+    @Override
+    public ApiResponse<ShouldIBuyHistoryResponse> getMyHistory(@LoginMember Long memberId,
+                                                               @RequestParam(required = false) String cursor,
+                                                               @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(shouldIBuyService.getMyHistory(memberId, cursor, size));
     }
 }

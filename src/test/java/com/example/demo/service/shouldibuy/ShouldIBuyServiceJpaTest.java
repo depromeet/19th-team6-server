@@ -78,7 +78,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({ShouldIBuyService.class, ShouldIBuyAssembler.class, ShouldIBuyAccessValidator.class,
+@Import({ShouldIBuyService.class, ShouldIBuyAssembler.class, ShouldIBuyAccessValidator.class, com.example.demo.service.report.ReportVisibility.class,
         GroupMemberValidator.class, ChatMessageRecorder.class, JpaAuditingConfig.class,
         ShouldIBuyServiceJpaTest.ClockConfig.class})
 @RecordApplicationEvents

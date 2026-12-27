@@ -15,6 +15,8 @@ import com.example.demo.entity.shouldibuy.ShouldIBuyComment;
 import com.example.demo.entity.shouldibuy.ShouldIBuyCommentImage;
 import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.entity.shouldibuy.ShouldIBuyVote;
+import com.example.demo.exception.community.CommunityErrorCode;
+import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
 import com.example.demo.global.exception.BusinessException;
 import com.example.demo.repository.member.MemberRepository;
@@ -22,6 +24,7 @@ import com.example.demo.repository.shouldibuy.MemberGroupRow;
 import com.example.demo.repository.shouldibuy.ShouldIBuyCommentRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyShareRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
+import com.example.demo.service.shouldibuy.ShouldIBuyAccessValidator.ShouldIBuyAccess;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,7 +42,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 살까말까 댓글 · 답글.
  * <ul>
- *     <li>조회 · 작성은 글에 접근할 수 있는 사람(작성자 또는 공유 그룹의 현재 멤버)만. 마감된 글에도 쓸 수 있다.</li>
+ *     <li>조회 · 작성은 글에 접근할 수 있는 사람(작성자, 공유 그룹의 현재 멤버, 커뮤니티 공개 글이면 누구나)만.
+ *         마감된 글에도 쓸 수 있다. 커뮤니티 사용자(멤버 아님)가 쓰려면 커뮤니티 닉네임이 필요하다 (없으면 409 P003).</li>
+ *     <li>작성자 표시: 커뮤니티 사용자가 보면 모든 댓글 작성자를 커뮤니티 닉네임으로 보여 준다.
+ *         작성자 · 멤버가 보면 글 작성자와 공유 그룹에 속한 사람은 원래 닉네임, 그 밖(커뮤니티) 사람은 커뮤니티 닉네임.</li>
  *     <li>MEMBERS_ONLY 댓글은 댓글 작성자, 글 작성자, 이 글의 공유 그룹 중 댓글 작성자와 함께 속한 그룹이 있는 사람만 본다.
  *         못 보는 사람에게는 isPrivate=true 로 내용을 비우고, 그 댓글의 답글도 똑같이 가린다.</li>
  *     <li>작성할 때 작성자의 현재 투표를 스냅샷으로 저장하고, 지금 투표와 다르면 voteChanged 로 표시한다.</li>
@@ -61,9 +67,10 @@ public class ShouldIBuyCommentService {
     /** 오래된 순, 답글은 부모의 replies 안에. */
     @Transactional(readOnly = true)
     public CommentListResponse getComments(Long postId, Long viewerId) {
-        ShouldIBuyPost post = accessValidator.getAccessiblePost(postId, viewerId);
+        ShouldIBuyAccess access = accessValidator.getAccess(postId, viewerId);
+        ShouldIBuyPost post = access.post();
         List<ShouldIBuyComment> comments = commentRepository.findAllVisibleByPostId(postId);
-        ViewContext context = loadContext(post, comments, viewerId);
+        ViewContext context = loadContext(post, comments, viewerId, access.viewer().isCommunity());
 
         Map<Long, List<ShouldIBuyComment>> repliesByParent = new LinkedHashMap<>();
         List<ShouldIBuyComment> topLevel = new ArrayList<>();
@@ -89,7 +96,14 @@ public class ShouldIBuyCommentService {
 
     /** 댓글 / 답글 작성. 답글의 답글, 다른 글의 댓글에 다는 답글은 400. */
     public CommentResponse create(Long postId, Long memberId, CommentCreateRequest request) {
-        ShouldIBuyPost post = accessValidator.getAccessiblePost(postId, memberId);
+        ShouldIBuyAccess access = accessValidator.getAccess(postId, memberId);
+        ShouldIBuyPost post = access.post();
+        boolean communityView = access.viewer().isCommunity();
+        if (communityView && !memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND))
+                .hasCommunityNickname()) {
+            throw new BusinessException(CommunityErrorCode.COMMUNITY_NICKNAME_REQUIRED);
+        }
         ShouldIBuyComment parent = request.parentId() == null ? null
                 : commentRepository.findById(request.parentId())
                         .filter(candidate -> candidate.getShouldIBuyPost().getId().equals(postId))
@@ -103,7 +117,7 @@ public class ShouldIBuyCommentService {
                 currentVote == null ? null : currentVote.getVoteType(),
                 currentVote == null ? null : currentVote.getProduct(),
                 request.imageUrlsOrEmpty())));
-        ViewContext context = loadContext(post, List.of(comment), memberId);
+        ViewContext context = loadContext(post, List.of(comment), memberId, communityView);
         return context.toResponse(comment, false, List.of());
     }
 
@@ -118,9 +132,11 @@ public class ShouldIBuyCommentService {
         comment.delete(LocalDateTime.now(clock));
     }
 
-    private ViewContext loadContext(ShouldIBuyPost post, List<ShouldIBuyComment> comments, Long viewerId) {
+    private ViewContext loadContext(ShouldIBuyPost post, List<ShouldIBuyComment> comments, Long viewerId,
+                                    boolean communityView) {
         if (comments.isEmpty()) {
-            return new ViewContext(post.getAuthor().getId(), viewerId, Map.of(), Map.of(), Map.of(), Set.of());
+            return new ViewContext(post.getAuthor().getId(), viewerId, communityView, Map.of(), Map.of(), Map.of(),
+                    Set.of());
         }
         List<Long> commentIds = comments.stream().map(ShouldIBuyComment::getId).toList();
         Set<Long> writerIds = comments.stream().map(comment -> comment.getMember().getId()).collect(Collectors.toSet());
@@ -139,8 +155,8 @@ public class ShouldIBuyCommentService {
         Set<Long> viewerGroupIds = groupsByMember.getOrDefault(viewerId, List.of()).stream()
                 .map(MemberGroupRow::groupId)
                 .collect(Collectors.toSet());
-        return new ViewContext(post.getAuthor().getId(), viewerId, images, currentVotes, groupsByMember,
-                viewerGroupIds);
+        return new ViewContext(post.getAuthor().getId(), viewerId, communityView, images, currentVotes,
+                groupsByMember, viewerGroupIds);
     }
 
     private static MyVoteResponse snapshotOf(ShouldIBuyComment comment) {
@@ -157,6 +173,7 @@ public class ShouldIBuyCommentService {
     private record ViewContext(
             Long postAuthorId,
             Long viewerId,
+            boolean communityView,
             Map<Long, List<String>> images,
             Map<Long, MyVoteResponse> currentVotes,
             Map<Long, List<MemberGroupRow>> groupsByMember,
@@ -186,7 +203,8 @@ public class ShouldIBuyCommentService {
             boolean voteChanged = snapshot != null && !snapshot.equals(currentVotes.get(writerId));
             return new CommentResponse(
                     comment.getId(),
-                    ShouldIBuyAuthorResponse.from(comment.getMember()),
+                    showsGroupNickname(writerId) ? ShouldIBuyAuthorResponse.from(comment.getMember())
+                            : ShouldIBuyAuthorResponse.community(comment.getMember()),
                     writerId.equals(postAuthorId),
                     isMine,
                     visibleGroups(writerId),
@@ -198,6 +216,11 @@ public class ShouldIBuyCommentService {
                     images.getOrDefault(comment.getId(), List.of()),
                     comment.getCreatedAt(),
                     replies);
+        }
+
+        /** 원래 닉네임으로 보여 줄지: 커뮤니티 사용자가 아닌 사람이 보고, 작성자가 글 작성자이거나 공유 그룹에 속할 때 */
+        private boolean showsGroupNickname(Long writerId) {
+            return !communityView && (writerId.equals(postAuthorId) || !writerGroups(writerId).isEmpty());
         }
 
         /** 글이 올라온 그룹 ∩ 댓글 작성자의 그룹. 글 작성자가 아니면 내가 속한 그룹으로 한 번 더 좁힌다. */

@@ -39,6 +39,8 @@ public record ShouldIBuySummaryResponse(
         @Schema(description = "산 상품 id (BOUGHT 일 때)", nullable = true)
         Long purchasedProductId,
         @Schema(description = "결정할 때 남긴 한마디", nullable = true)
-        String closingMessage
+        String closingMessage,
+        @Schema(description = "커뮤니티에 공개된 글인지", example = "false")
+        boolean community
 ) {
 }

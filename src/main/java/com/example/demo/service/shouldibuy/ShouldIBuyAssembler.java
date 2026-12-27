@@ -35,6 +35,12 @@ class ShouldIBuyAssembler {
     private final ShouldIBuyCommentRepository commentRepository;
 
     List<ShouldIBuySummaryResponse> toSummaries(List<ShouldIBuyPost> posts, Long viewerId, LocalDateTime now) {
+        return toSummaries(posts, viewerId, now, false);
+    }
+
+    /** communityView 면 작성자를 커뮤니티 닉네임으로 보여 준다 (작성자도 그룹 멤버도 아닌 사람이 볼 때). */
+    List<ShouldIBuySummaryResponse> toSummaries(List<ShouldIBuyPost> posts, Long viewerId, LocalDateTime now,
+                                                boolean communityView) {
         if (posts.isEmpty()) {
             return List.of();
         }
@@ -54,7 +60,8 @@ class ShouldIBuyAssembler {
                         post.getType(),
                         post.getTitle(),
                         post.getContent(),
-                        ShouldIBuyAuthorResponse.from(post.getAuthor()),
+                        communityView ? ShouldIBuyAuthorResponse.community(post.getAuthor())
+                                : ShouldIBuyAuthorResponse.from(post.getAuthor()),
                         products.getOrDefault(post.getId(), List.of()).stream()
                                 .sorted(Comparator.comparingInt(ShouldIBuyProduct::getSortOrder))
                                 .map(ShouldIBuyProductResponse::from)
@@ -69,7 +76,8 @@ class ShouldIBuyAssembler {
                         commentCounts.getOrDefault(post.getId(), 0L),
                         DecisionOutcome.from(post.getDecision()),
                         post.getPurchasedProduct() == null ? null : post.getPurchasedProduct().getId(),
-                        post.getClosingMessage()))
+                        post.getClosingMessage(),
+                        Boolean.TRUE.equals(post.getCommunityPublic())))
                 .toList();
     }
 }
