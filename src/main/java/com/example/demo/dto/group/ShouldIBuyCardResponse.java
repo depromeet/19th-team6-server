@@ -9,7 +9,7 @@ import java.util.List;
 
 /** 채팅의 살까말까 카드 (조회 시점 상태). 삭제된 글은 deleted=true 이고 id 외에는 비운다 (products 는 빈 목록). */
 public record ShouldIBuyCardResponse(
-        @Schema(description = "살까말까 id", example = "1")
+        @Schema(description = "살까말까 id (작성자가 탈퇴해서 지워진 글이면 null)", example = "1", nullable = true)
         Long id,
         @Schema(description = "삭제된 글인지", example = "false")
         boolean deleted,

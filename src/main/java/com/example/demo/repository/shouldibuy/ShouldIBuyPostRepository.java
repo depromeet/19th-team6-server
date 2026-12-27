@@ -21,6 +21,9 @@ import org.springframework.data.repository.query.Param;
  */
 public interface ShouldIBuyPostRepository extends JpaRepository<ShouldIBuyPost, Long> {
 
+    /** 삭제한 글은 @SQLRestriction 으로 빠진다. */
+    long countByAuthorId(Long authorId);
+
     /** 투표 · 취소 · 결정 · 수정 · 삭제는 이 잠금을 잡고 검사한 뒤 처리한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from ShouldIBuyPost p where p.id = :id and p.deletedAt is null")

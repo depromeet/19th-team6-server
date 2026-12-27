@@ -97,7 +97,7 @@ public class GroupExpenseService {
             Spent s = spent.get(i);
             int rank = i > 0 && spent.get(i - 1).expense() == s.expense() ? rankings.get(i - 1).rank() : i + 1;
             Member member = s.member();
-            rankings.add(new ExpenseRankResponse(rank, member.getId(), member.getNickname(),
+            rankings.add(new ExpenseRankResponse(rank, member.getId(), member.displayNickname(),
                     member.getProfileImageUrl(), member.getId().equals(viewerId), s.expense()));
         }
         return new ExpenseRankingResponse(yesterday, rankings);
@@ -144,7 +144,7 @@ public class GroupExpenseService {
         Member member = groupMember.getMember();
         long expense = summary == null ? 0L : summary.getExpense();
         boolean recorded = summary != null && (summary.getExpense() > 0 || summary.getIncome() > 0);
-        return new GroupMemberExpenseResponse(member.getId(), member.getNickname(), member.getProfileImageUrl(),
+        return new GroupMemberExpenseResponse(member.getId(), member.displayNickname(), member.getProfileImageUrl(),
                 member.getId().equals(viewerId), expense, recorded);
     }
 

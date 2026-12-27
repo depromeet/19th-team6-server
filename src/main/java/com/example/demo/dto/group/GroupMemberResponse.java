@@ -17,7 +17,7 @@ public record GroupMemberResponse(
 
     public static GroupMemberResponse of(GroupMember groupMember, Long viewerId) {
         Member member = groupMember.getMember();
-        return new GroupMemberResponse(member.getId(), member.getNickname(), member.getProfileImageUrl(),
+        return new GroupMemberResponse(member.getId(), member.displayNickname(), member.getProfileImageUrl(),
                 member.getId().equals(viewerId));
     }
 }

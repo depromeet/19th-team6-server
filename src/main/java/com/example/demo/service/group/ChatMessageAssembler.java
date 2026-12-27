@@ -77,7 +77,8 @@ public class ChatMessageAssembler {
                 case TEXT -> message.getContent();
                 case TRANSACTION -> transactionPreview(cards.transactions(message.getId()));
                 case SHOULD_I_BUY -> {
-                    ShouldIBuyPost post = cards.posts().get(postIdOf(message));
+                    Long postId = postIdOf(message);
+                    ShouldIBuyPost post = postId == null ? null : cards.posts().get(postId);
                     yield post == null ? null : post.getTitle();
                 }
                 default -> null;
@@ -94,7 +95,7 @@ public class ChatMessageAssembler {
         MessageType type = message.getType();
         if (type.isSystem()) {
             return new ChatMessageResponse(message.getId(), type, null, false, null, null, null, null, null,
-                    new SystemMessageResponse(message.getSender().getNickname(), group.getName()),
+                    new SystemMessageResponse(message.getSender().displayNickname(), group.getName()),
                     message.getCreatedAt());
         }
         TransactionCardResponse transactionCard = null;
@@ -120,7 +121,7 @@ public class ChatMessageAssembler {
     }
 
     private static ShouldIBuyCardResponse shouldIBuyCard(Long postId, Cards cards, LocalDateTime now) {
-        ShouldIBuyPost post = cards.posts().get(postId);
+        ShouldIBuyPost post = postId == null ? null : cards.posts().get(postId);
         if (post == null) {
             return ShouldIBuyCardResponse.deleted(postId);
         }
@@ -140,9 +141,12 @@ public class ChatMessageAssembler {
         return transactions.size() > 1 ? preview + " 외 " + (transactions.size() - 1) + "건" : preview;
     }
 
-    /** 살까말까 id (지연 로딩 프록시라 삭제된 글이어도 조회 없이 FK 만 읽는다) */
+    /**
+     * 살까말까 id (지연 로딩 프록시라 삭제된 글이어도 조회 없이 FK 만 읽는다).
+     * 작성자가 탈퇴해서 글이 지워졌으면 FK 가 비어 있어 null.
+     */
     private static Long postIdOf(ChatMessage message) {
-        return message.getShouldIBuyPost().getId();
+        return message.getShouldIBuyPost() == null ? null : message.getShouldIBuyPost().getId();
     }
 
     private Cards loadCards(List<ChatMessage> messages, boolean withProducts) {

@@ -10,6 +10,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,6 +30,12 @@ public class Member extends BaseTimeEntity {
 
     public static final int MAX_COMMUNITY_NICKNAME_LENGTH = 10;
 
+    /** 탈퇴한 회원을 보여 줄 때 닉네임 · 커뮤니티 닉네임 대신 쓰는 이름 */
+    public static final String WITHDRAWN_NICKNAME = "탈퇴한 뭉치";
+
+    /** 탈퇴하면 provider_id 를 이 접두사 + 회원 id 로 바꿔서 같은 소셜 계정으로 다시 가입할 수 있게 한다. */
+    static final String WITHDRAWN_PROVIDER_ID_PREFIX = "withdrawn:";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -39,7 +47,8 @@ public class Member extends BaseTimeEntity {
     @Column(name = "provider_id", nullable = false)
     private String providerId;
 
-    @Column(nullable = false, length = 30)
+    /** 탈퇴하면 null (응답에는 {@link #displayNickname()}) */
+    @Column(length = 30)
     private String nickname;
 
     @Column(name = "profile_image_url", length = 500)
@@ -48,6 +57,10 @@ public class Member extends BaseTimeEntity {
     /** 커뮤니티에서 쓰는 닉네임 (설정 전이면 null, 다른 회원과 중복 불가) */
     @Column(name = "community_nickname", length = MAX_COMMUNITY_NICKNAME_LENGTH)
     private String communityNickname;
+
+    /** 탈퇴 시각. 커뮤니티 글 · 댓글 · 채팅이 회원을 참조해서 행은 지우지 않고 익명화한다. */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 
     private Member(Provider provider, String providerId, String nickname, String profileImageUrl) {
         this.provider = provider;
@@ -72,5 +85,31 @@ public class Member extends BaseTimeEntity {
 
     public boolean hasCommunityNickname() {
         return communityNickname != null;
+    }
+
+    /**
+     * 탈퇴: 닉네임 · 프로필 사진 · 커뮤니티 닉네임을 비우고(커뮤니티 닉네임은 다른 회원이 다시 쓸 수 있다)
+     * provider_id 를 바꿔서 같은 소셜 계정으로 로그인하면 새 회원으로 가입되게 한다.
+     */
+    public void withdraw(LocalDateTime now) {
+        this.deletedAt = Objects.requireNonNull(now);
+        this.providerId = WITHDRAWN_PROVIDER_ID_PREFIX + id;
+        this.nickname = null;
+        this.profileImageUrl = null;
+        this.communityNickname = null;
+    }
+
+    public boolean isWithdrawn() {
+        return deletedAt != null;
+    }
+
+    /** 응답에 보여 줄 닉네임 (탈퇴했으면 "탈퇴한 뭉치") */
+    public String displayNickname() {
+        return isWithdrawn() ? WITHDRAWN_NICKNAME : nickname;
+    }
+
+    /** 응답에 보여 줄 커뮤니티 닉네임 (탈퇴했으면 "탈퇴한 뭉치", 설정 전이면 null) */
+    public String displayCommunityNickname() {
+        return isWithdrawn() ? WITHDRAWN_NICKNAME : communityNickname;
     }
 }
