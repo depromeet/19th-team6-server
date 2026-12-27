@@ -13,6 +13,6 @@ public record ChatSenderResponse(
 ) {
 
     public static ChatSenderResponse from(Member member) {
-        return new ChatSenderResponse(member.getId(), member.getNickname(), member.getProfileImageUrl());
+        return new ChatSenderResponse(member.getId(), member.displayNickname(), member.getProfileImageUrl());
     }
 }

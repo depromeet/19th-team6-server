@@ -13,7 +13,7 @@ public record CommunityAuthorResponse(
 ) {
 
     public static CommunityAuthorResponse from(Member member) {
-        return new CommunityAuthorResponse(member.getId(), member.getCommunityNickname(),
+        return new CommunityAuthorResponse(member.getId(), member.displayCommunityNickname(),
                 member.getProfileImageUrl());
     }
 }

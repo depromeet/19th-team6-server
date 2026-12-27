@@ -5,8 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import com.example.demo.global.security.ActiveMemberChecker;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
@@ -16,14 +16,19 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Authorization: Bearer {token} 을 파싱해 SecurityContext 에 memberId 를 저장한다.
- * 토큰이 없거나 유효하지 않으면 인증 없이 다음 필터로 넘기고, 401 판단은 AuthenticationEntryPoint 에 맡긴다.
+ * 토큰이 없거나 유효하지 않거나 탈퇴한 회원이면 인증 없이 다음 필터로 넘기고, 401 판단은 AuthenticationEntryPoint 에 맡긴다.
  */
-@RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtProvider jwtProvider;
+    private final ActiveMemberChecker activeMemberChecker;
+
+    public JwtAuthenticationFilter(JwtProvider jwtProvider, ActiveMemberChecker activeMemberChecker) {
+        this.jwtProvider = jwtProvider;
+        this.activeMemberChecker = activeMemberChecker;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -31,7 +36,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = resolveToken(request);
 
         if (token != null) {
-            jwtProvider.getMemberIdFromAccessToken(token).ifPresent(memberId -> {
+            jwtProvider.getMemberIdFromAccessToken(token).filter(activeMemberChecker::isActive).ifPresent(memberId -> {
                 UsernamePasswordAuthenticationToken authentication =
                         UsernamePasswordAuthenticationToken.authenticated(memberId, null, List.of());
                 SecurityContext context = SecurityContextHolder.createEmptyContext();

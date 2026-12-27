@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -17,7 +18,10 @@ import com.example.demo.dto.member.MyInfoResponse;
 import com.example.demo.dto.member.NotificationSettingsResponse;
 import com.example.demo.dto.member.NotificationSettingsUpdateRequest;
 import com.example.demo.dto.member.ProfileUpdateRequest;
+import com.example.demo.dto.member.WithdrawalRequest;
+import com.example.demo.dto.member.WithdrawalSummaryResponse;
 import com.example.demo.entity.member.Provider;
+import com.example.demo.entity.withdrawal.WithdrawalReasonType;
 import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.global.config.OpenApiConfig;
 import com.example.demo.global.config.SecurityConfig;
@@ -28,6 +32,7 @@ import com.example.demo.global.security.jwt.JwtProperties;
 import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.service.member.MemberService;
 import com.example.demo.service.member.NotificationSettingService;
+import com.example.demo.service.member.WithdrawalService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -59,6 +64,8 @@ class MemberControllerTest {
     private MemberService memberService;
     @MockitoBean
     private NotificationSettingService notificationSettingService;
+    @MockitoBean
+    private WithdrawalService withdrawalService;
 
     @Test
     void 내_정보를_조회한다() throws Exception {
@@ -158,11 +165,13 @@ class MemberControllerTest {
                 patch("/api/v1/members/me/profile").content("{\"nickname\":\"뭉치\"}"),
                 post("/api/v1/members/me/logout"),
                 get("/api/v1/members/me/notification-settings"),
-                patch("/api/v1/members/me/notification-settings").content("{}"))) {
+                patch("/api/v1/members/me/notification-settings").content("{}"),
+                get("/api/v1/members/me/withdrawal-summary"),
+                delete("/api/v1/members/me").content("{}"))) {
             mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON))
                     .andExpect(status().isUnauthorized());
         }
-        verifyNoInteractions(memberService, notificationSettingService);
+        verifyNoInteractions(memberService, notificationSettingService, withdrawalService);
     }
 
     @Test
@@ -195,6 +204,54 @@ class MemberControllerTest {
         mockMvc.perform(auth(patch(URL)).content("{\"communityNickname\":\"뭉치\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("M002"));
+    }
+
+    @Test
+    void 탈퇴_안내_정보를_조회한다() throws Exception {
+        given(withdrawalService.getSummary(MEMBER_ID)).willReturn(new WithdrawalSummaryResponse(128, 5));
+
+        mockMvc.perform(auth(get("/api/v1/members/me/withdrawal-summary")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.transactionCount").value(128))
+                .andExpect(jsonPath("$.data.shouldIBuyCount").value(5));
+    }
+
+    @Test
+    void 사유와_내용을_넘겨_탈퇴한다() throws Exception {
+        mockMvc.perform(auth(delete("/api/v1/members/me"))
+                        .content("{\"reasons\":[\"TOO_TEDIOUS\",\"OTHER_APP\"],\"content\":\"잘 썼어요\"}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<WithdrawalRequest> captor = ArgumentCaptor.forClass(WithdrawalRequest.class);
+        verify(withdrawalService).withdraw(eq(MEMBER_ID), captor.capture());
+        assertThat(captor.getValue().reasons())
+                .containsExactly(WithdrawalReasonType.TOO_TEDIOUS, WithdrawalReasonType.OTHER_APP);
+        assertThat(captor.getValue().content()).isEqualTo("잘 썼어요");
+    }
+
+    @Test
+    void 사유_없이_본문_없이도_탈퇴할_수_있다() throws Exception {
+        mockMvc.perform(auth(delete("/api/v1/members/me")))
+                .andExpect(status().isOk());
+        mockMvc.perform(auth(delete("/api/v1/members/me")).content("{\"reasons\":[]}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<WithdrawalRequest> captor = ArgumentCaptor.forClass(WithdrawalRequest.class);
+        verify(withdrawalService, org.mockito.Mockito.times(2)).withdraw(eq(MEMBER_ID), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(request -> assertThat(request.reasonsOrEmpty()).isEmpty());
+    }
+
+    @Test
+    void 사유_값이_틀리거나_내용이_500자를_넘으면_400() throws Exception {
+        mockMvc.perform(auth(delete("/api/v1/members/me")).content("{\"reasons\":[\"BORING\"]}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(auth(delete("/api/v1/members/me")).content("{\"reasons\":[null]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+        mockMvc.perform(auth(delete("/api/v1/members/me")).content("{\"content\":\"" + "가".repeat(501) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+        verifyNoInteractions(withdrawalService);
     }
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder builder) {

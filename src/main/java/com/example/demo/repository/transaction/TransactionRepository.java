@@ -11,6 +11,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
 
+    /** 삭제한 내역은 @SQLRestriction 으로 빠진다. */
+    long countByMemberId(Long memberId);
+
     @EntityGraph(attributePaths = "category")
     List<Transaction> findAllByMemberIdAndDateBetweenOrderByDateDescIdDesc(Long memberId, LocalDate start,
                                                                            LocalDate end);

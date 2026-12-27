@@ -28,6 +28,6 @@ public record LastMessageResponse(
 
     public static LastMessageResponse of(ChatMessage message, String preview) {
         return new LastMessageResponse(message.getId(), message.getType(), preview,
-                message.getSender().getId(), message.getSender().getNickname(), message.getCreatedAt());
+                message.getSender().getId(), message.getSender().displayNickname(), message.getCreatedAt());
     }
 }

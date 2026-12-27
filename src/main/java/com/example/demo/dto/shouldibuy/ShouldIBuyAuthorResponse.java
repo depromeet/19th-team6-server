@@ -14,12 +14,12 @@ public record ShouldIBuyAuthorResponse(
 ) {
 
     public static ShouldIBuyAuthorResponse from(Member member) {
-        return new ShouldIBuyAuthorResponse(member.getId(), member.getNickname(), member.getProfileImageUrl());
+        return new ShouldIBuyAuthorResponse(member.getId(), member.displayNickname(), member.getProfileImageUrl());
     }
 
     /** 커뮤니티에서 보는 사람에게 보여 줄 작성자 (커뮤니티 닉네임) */
     public static ShouldIBuyAuthorResponse community(Member member) {
-        return new ShouldIBuyAuthorResponse(member.getId(), member.getCommunityNickname(),
+        return new ShouldIBuyAuthorResponse(member.getId(), member.displayCommunityNickname(),
                 member.getProfileImageUrl());
     }
 }

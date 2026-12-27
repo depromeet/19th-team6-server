@@ -11,6 +11,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
 
+    @Query("select gm.group.id from GroupMember gm where gm.member.id = :memberId")
+    List<Long> findGroupIdsByMemberId(@Param("memberId") Long memberId);
+
     @EntityGraph(attributePaths = "group")
     Optional<GroupMember> findByGroupIdAndMemberId(Long groupId, Long memberId);
 

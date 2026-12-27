@@ -6,6 +6,8 @@ import com.example.demo.dto.member.MyInfoResponse;
 import com.example.demo.dto.member.NotificationSettingsResponse;
 import com.example.demo.dto.member.NotificationSettingsUpdateRequest;
 import com.example.demo.dto.member.ProfileUpdateRequest;
+import com.example.demo.dto.member.WithdrawalRequest;
+import com.example.demo.dto.member.WithdrawalSummaryResponse;
 import com.example.demo.global.exception.ErrorResponse;
 import com.example.demo.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,4 +68,24 @@ public interface MemberApi {
     })
     ApiResponse<NotificationSettingsResponse> updateNotificationSettings(Long memberId,
                                                                          NotificationSettingsUpdateRequest request);
+
+    @Operation(summary = "탈퇴 안내 정보", description = "탈퇴 화면에 보여 줄 가계부 기록 수 · 내가 올린 살까말까 수 (삭제한 것 제외).")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공")
+    })
+    ApiResponse<WithdrawalSummaryResponse> getWithdrawalSummary(Long memberId);
+
+    @Operation(summary = "회원 탈퇴", description = """
+            사유(0개 이상)와 내용(0~500자)은 회원과 연결하지 않고 따로 저장합니다. 둘 다 생략하면 본문 없이 보내도 됩니다.
+            삭제: 가계부(내역 · 카테고리 · 즐겨찾기 · 요약 · 결산), 살까말까 글 · 투표(내 글에 달린 댓글 · 투표 포함), 북마크, 알림 설정, refresh token.
+            속한 그룹은 모두 나갑니다 (보낸 채팅은 남음). 커뮤니티 글 · 댓글, 다른 사람 살까말까에 단 댓글, 채팅은 남고
+            작성자는 닉네임 "탈퇴한 뭉치", 프로필 사진 null 로 보입니다.
+            이후 기존 토큰은 401 이고, 같은 소셜 계정으로 로그인하면 새 회원으로 가입됩니다.
+            """)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "탈퇴 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 사유 값 · 내용 길이 오류",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    ApiResponse<Void> withdraw(Long memberId, WithdrawalRequest request);
 }
