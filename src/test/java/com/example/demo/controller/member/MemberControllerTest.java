@@ -1,12 +1,23 @@
 package com.example.demo.controller.member;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.demo.dto.member.CommunityProfileResponse;
+import com.example.demo.dto.member.MyInfoResponse;
+import com.example.demo.dto.member.NotificationSettingsResponse;
+import com.example.demo.dto.member.NotificationSettingsUpdateRequest;
+import com.example.demo.dto.member.ProfileUpdateRequest;
+import com.example.demo.entity.member.Provider;
 import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.global.config.OpenApiConfig;
 import com.example.demo.global.config.SecurityConfig;
@@ -16,8 +27,10 @@ import com.example.demo.global.security.jwt.JwtAuthenticationEntryPoint;
 import com.example.demo.global.security.jwt.JwtProperties;
 import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.service.member.MemberService;
+import com.example.demo.service.member.NotificationSettingService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -44,6 +57,113 @@ class MemberControllerTest {
 
     @MockitoBean
     private MemberService memberService;
+    @MockitoBean
+    private NotificationSettingService notificationSettingService;
+
+    @Test
+    void 내_정보를_조회한다() throws Exception {
+        given(memberService.getMyInfo(MEMBER_ID))
+                .willReturn(new MyInfoResponse(MEMBER_ID, "사용자1234", null, null, Provider.APPLE));
+
+        mockMvc.perform(auth(get("/api/v1/members/me")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberId").value(MEMBER_ID))
+                .andExpect(jsonPath("$.data.nickname").value("사용자1234"))
+                .andExpect(jsonPath("$.data.profileImageUrl").isEmpty())
+                .andExpect(jsonPath("$.data.communityNickname").isEmpty())
+                .andExpect(jsonPath("$.data.provider").value("APPLE"));
+    }
+
+    @Test
+    void 프로필을_수정한다_사진이_null_이면_기본_이미지() throws Exception {
+        given(memberService.updateProfile(eq(MEMBER_ID), any()))
+                .willReturn(new MyInfoResponse(MEMBER_ID, "뭉치Moong10", null, null, Provider.KAKAO));
+
+        mockMvc.perform(auth(patch("/api/v1/members/me/profile"))
+                        .content("{\"nickname\":\"뭉치Moong10\",\"profileImageUrl\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nickname").value("뭉치Moong10"));
+
+        ArgumentCaptor<ProfileUpdateRequest> captor = ArgumentCaptor.forClass(ProfileUpdateRequest.class);
+        verify(memberService).updateProfile(eq(MEMBER_ID), captor.capture());
+        assertThat(captor.getValue().profileImageUrl()).isNull();
+    }
+
+    @Test
+    void 프로필_닉네임_규칙을_어기면_400() throws Exception {
+        // 10자 초과, 특수문자, 자음만, 공백(가운데 · 앞뒤 · 공백만), 빈 값, 이모지
+        for (String nickname : List.of("열한글자닉네임입니다요", "abcdefghijk", "뭉치!", "moong_chi", "ㄱㄴㄷ", "ㅏㅏ",
+                "뭉 치", " 뭉치", "뭉치 ", " ", "", "😀")) {
+            mockMvc.perform(auth(patch("/api/v1/members/me/profile"))
+                            .content("{\"nickname\":\"" + nickname + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("C001"));
+        }
+        mockMvc.perform(auth(patch("/api/v1/members/me/profile")).content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(auth(patch("/api/v1/members/me/profile"))
+                        .content("{\"nickname\":\"뭉치\",\"profileImageUrl\":\"not-a-url\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    void 로그아웃하면_200() throws Exception {
+        mockMvc.perform(auth(post("/api/v1/members/me/logout")))
+                .andExpect(status().isOk());
+        verify(memberService).logout(MEMBER_ID);
+    }
+
+    @Test
+    void 알림_설정을_조회한다() throws Exception {
+        given(notificationSettingService.get(MEMBER_ID))
+                .willReturn(new NotificationSettingsResponse(true, true, true, false, true, false, true));
+
+        mockMvc.perform(auth(get("/api/v1/members/me/notification-settings")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shouldIBuyResult").value(true))
+                .andExpect(jsonPath("$.data.commentOnMyPost").value(false))
+                .andExpect(jsonPath("$.data.recordReminder").value(false))
+                .andExpect(jsonPath("$.data.monthlyRecap").value(true));
+    }
+
+    @Test
+    void 알림_설정은_보낸_항목만_넘긴다() throws Exception {
+        given(notificationSettingService.update(eq(MEMBER_ID), any()))
+                .willReturn(new NotificationSettingsResponse(true, true, true, false, true, true, true));
+
+        mockMvc.perform(auth(patch("/api/v1/members/me/notification-settings"))
+                        .content("{\"recordReminder\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recordReminder").value(true));
+
+        ArgumentCaptor<NotificationSettingsUpdateRequest> captor =
+                ArgumentCaptor.forClass(NotificationSettingsUpdateRequest.class);
+        verify(notificationSettingService).update(eq(MEMBER_ID), captor.capture());
+        assertThat(captor.getValue().recordReminder()).isTrue();
+        assertThat(captor.getValue().groupMessage()).isNull();
+    }
+
+    @Test
+    void 알림_설정_값이_불리언이_아니면_400() throws Exception {
+        mockMvc.perform(auth(patch("/api/v1/members/me/notification-settings"))
+                        .content("{\"groupMessage\":\"yes\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(notificationSettingService);
+    }
+
+    @Test
+    void 인증_없이_호출하면_401() throws Exception {
+        for (MockHttpServletRequestBuilder request : List.of(get("/api/v1/members/me"),
+                patch("/api/v1/members/me/profile").content("{\"nickname\":\"뭉치\"}"),
+                post("/api/v1/members/me/logout"),
+                get("/api/v1/members/me/notification-settings"),
+                patch("/api/v1/members/me/notification-settings").content("{}"))) {
+            mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isUnauthorized());
+        }
+        verifyNoInteractions(memberService, notificationSettingService);
+    }
 
     @Test
     void 닉네임을_설정하면_닉네임을_돌려준다() throws Exception {

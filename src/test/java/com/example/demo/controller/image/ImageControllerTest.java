@@ -93,7 +93,7 @@ class ImageControllerTest {
                 "{\"purpose\":\"COMMENT\",\"files\":[%s,%s,%s,%s]}".formatted(file, file, file, file),
                 "{\"purpose\":\"COMMENT\",\"files\":[null]}",
                 "{\"files\":[%s]}".formatted(file),
-                "{\"purpose\":\"PROFILE\",\"files\":[%s]}".formatted(file))) {
+                "{\"purpose\":\"AVATAR\",\"files\":[%s]}".formatted(file))) {
             mockMvc.perform(auth(post(URL)).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("C001"));
