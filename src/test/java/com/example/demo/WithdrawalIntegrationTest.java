@@ -216,7 +216,7 @@ class WithdrawalIntegrationTest {
 
         Member withdrawn = memberRepository.findById(id).orElseThrow();
         assertThat(withdrawn.isWithdrawn()).isTrue();
-        assertThat(withdrawn.getNickname()).isNull();
+        assertThat(withdrawn.getNickname()).isEqualTo(Member.WITHDRAWN_NICKNAME);
         assertThat(withdrawn.getProfileImageUrl()).isNull();
         assertThat(withdrawn.getCommunityNickname()).isNull();
         assertThat(withdrawn.getProviderId()).isNotEqualTo(profileA.providerId());

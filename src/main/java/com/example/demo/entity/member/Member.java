@@ -47,8 +47,8 @@ public class Member extends BaseTimeEntity {
     @Column(name = "provider_id", nullable = false)
     private String providerId;
 
-    /** 탈퇴하면 null (응답에는 {@link #displayNickname()}) */
-    @Column(length = 30)
+    /** 탈퇴하면 "탈퇴한 뭉치" ({@link #WITHDRAWN_NICKNAME}) */
+    @Column(nullable = false, length = 30)
     private String nickname;
 
     @Column(name = "profile_image_url", length = 500)
@@ -88,13 +88,13 @@ public class Member extends BaseTimeEntity {
     }
 
     /**
-     * 탈퇴: 닉네임 · 프로필 사진 · 커뮤니티 닉네임을 비우고(커뮤니티 닉네임은 다른 회원이 다시 쓸 수 있다)
+     * 탈퇴: 닉네임은 "탈퇴한 뭉치" 로 덮어쓰고 프로필 사진 · 커뮤니티 닉네임은 비우고(커뮤니티 닉네임은 다른 회원이 다시 쓸 수 있다)
      * provider_id 를 바꿔서 같은 소셜 계정으로 로그인하면 새 회원으로 가입되게 한다.
      */
     public void withdraw(LocalDateTime now) {
         this.deletedAt = Objects.requireNonNull(now);
         this.providerId = WITHDRAWN_PROVIDER_ID_PREFIX + id;
-        this.nickname = null;
+        this.nickname = WITHDRAWN_NICKNAME;
         this.profileImageUrl = null;
         this.communityNickname = null;
     }
