@@ -7,7 +7,8 @@ public enum ImagePurpose {
     SHOULD_I_BUY,
     COMMENT,
     CHAT,
-    COMMUNITY;
+    COMMUNITY,
+    PROFILE;
 
     public String keyPrefix() {
         return name().toLowerCase(Locale.ROOT);

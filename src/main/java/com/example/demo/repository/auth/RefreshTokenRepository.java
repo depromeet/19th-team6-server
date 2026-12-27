@@ -12,6 +12,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     Optional<RefreshToken> findByMemberId(Long memberId);
 
+    /** 로그아웃. 저장된 토큰이 없으면 0을 반환한다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from RefreshToken r where r.memberId = :memberId")
+    int deleteByMemberId(@Param("memberId") Long memberId);
+
     /**
      * 저장된 해시가 요청 토큰의 해시와 같을 때만 새 토큰으로 교체한다 (조건부 UPDATE 로 원자적 rotation).
      * 동시 요청 중 하나만 1을 반환하고, 나머지는 이미 교체되어 0을 반환한다.
