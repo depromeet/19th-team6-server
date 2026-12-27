@@ -32,4 +32,15 @@ class OpenApiDocsTest {
         assertThat(docs).doesNotContain("\"name\":\"memberId\"");
         assertThat(docs).contains("\"name\":\"yearMonth\"");
     }
+
+    @Test
+    void 시각_필드_예시는_오프셋_형식이다() throws Exception {
+        String docs = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(docs).contains("\"example\":\"2027-01-20T04:48:05+09:00\"",
+                "\"example\":\"2026-12-25T12:05:00+09:00\"");
+        assertThat(docs).doesNotContain("\"example\":\"2026-12-25T12:05:00\"");
+    }
 }

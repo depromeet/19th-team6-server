@@ -126,6 +126,9 @@ class ChatWebSocketIntegrationTest {
         JsonNode received = friend.next();
         assertThat(received.path("groupId").asLong()).isEqualTo(groupId);
         assertThat(received.path("data").path("isMine").asBoolean()).isFalse();
+        // 시각은 소수점 없이 +09:00 오프셋을 붙여 나간다
+        assertThat(received.path("data").path("createdAt").asString())
+                .matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+09:00");
     }
 
     @Test

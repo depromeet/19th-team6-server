@@ -79,7 +79,7 @@ class CommunityPostControllerTest {
                 .andExpect(jsonPath("$.data.isMine").value(true))
                 .andExpect(jsonPath("$.data.isBookmarked").value(false))
                 .andExpect(jsonPath("$.data.commentCount").value(2))
-                .andExpect(jsonPath("$.data.createdAt").value("2026-12-27T12:00:00"));
+                .andExpect(jsonPath("$.data.createdAt").value("2026-12-27T12:00:00+09:00"));
         verify(postService).create(MEMBER_ID,
                 new CommunityPostRequest(CommunityTopic.SAVING_TIP, "제목", "내용", List.of("https://img/1")));
     }
