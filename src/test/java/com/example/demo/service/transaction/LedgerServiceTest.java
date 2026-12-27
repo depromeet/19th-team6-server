@@ -8,6 +8,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.example.demo.dto.transaction.BudgetAmountResponse;
 import com.example.demo.dto.transaction.BudgetResponse;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse.Day;
@@ -121,6 +122,45 @@ class LedgerServiceTest {
         assertThat(response.budgetAmount()).isEqualTo(310_000);
         assertThat(response.dailyGoal()).isEqualTo(10_000);
         assertThat(response.totalExpense()).isZero();
+        verify(monthlySummaryRepository, never()).save(any());
+    }
+
+    @Test
+    void 목표_조회는_그_달_목표를_준다() {
+        givenMonthly(YearMonth.of(2026, 11), 310_000, 0, 0);   // 지난 달도 조회할 수 있다
+
+        BudgetAmountResponse response = ledgerService.getBudget(MEMBER_ID, YearMonth.of(2026, 11));
+
+        assertThat(response.yearMonth()).isEqualTo(YearMonth.of(2026, 11));
+        assertThat(response.budgetAmount()).isEqualTo(310_000);
+        verify(monthlySummaryRepository, never()).findFirstByMemberIdAndMonthBeforeOrderByMonthDesc(any(), any());
+    }
+
+    @Test
+    void 목표_조회는_그_달_행이_없으면_저장하지_않고_직전_달_목표를_이어받는다() {
+        YearMonth feb = YearMonth.of(2027, 2);
+        given(monthlySummaryRepository.findByMemberIdAndMonth(MEMBER_ID, feb.atDay(1))).willReturn(Optional.empty());
+        given(monthlySummaryRepository.findFirstByMemberIdAndMonthBeforeOrderByMonthDesc(MEMBER_ID, feb.atDay(1)))
+                .willReturn(Optional.of(monthly(DEC, 450_000, 0, 0)));
+
+        BudgetAmountResponse response = ledgerService.getBudget(MEMBER_ID, feb);
+
+        assertThat(response.yearMonth()).isEqualTo(feb);
+        assertThat(response.budgetAmount()).isEqualTo(450_000);
+        verify(monthlySummaryRepository, never()).save(any());
+        verify(summaryService, never()).ensureMonthly(any(), any());
+    }
+
+    @Test
+    void 목표를_정한_적이_없으면_목표_조회의_budgetAmount는_null() {
+        given(monthlySummaryRepository.findByMemberIdAndMonth(MEMBER_ID, DEC.atDay(1))).willReturn(Optional.empty());
+        given(monthlySummaryRepository.findFirstByMemberIdAndMonthBeforeOrderByMonthDesc(MEMBER_ID, DEC.atDay(1)))
+                .willReturn(Optional.empty());
+
+        BudgetAmountResponse response = ledgerService.getBudget(MEMBER_ID, DEC);
+
+        assertThat(response.yearMonth()).isEqualTo(DEC);
+        assertThat(response.budgetAmount()).isNull();
         verify(monthlySummaryRepository, never()).save(any());
     }
 

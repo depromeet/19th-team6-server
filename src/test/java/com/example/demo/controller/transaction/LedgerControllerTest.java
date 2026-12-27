@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.demo.dto.transaction.BudgetAmountResponse;
 import com.example.demo.dto.transaction.BudgetResponse;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse;
 import com.example.demo.dto.transaction.MonthlyRecapResponse;
@@ -81,6 +82,47 @@ class LedgerControllerTest {
         mockMvc.perform(auth(get("/api/v1/ledger/monthly-recap")).param("yearMonth", "2026-13"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
+    }
+
+    @Test
+    void 목표_조회() throws Exception {
+        given(ledgerService.getBudget(MEMBER_ID, DEC)).willReturn(new BudgetAmountResponse(DEC, 450_000));
+
+        mockMvc.perform(auth(get("/api/v1/ledger/budget")).param("yearMonth", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.yearMonth").value("2026-12"))
+                .andExpect(jsonPath("$.data.budgetAmount").value(450_000));
+    }
+
+    @Test
+    void 목표를_정한_적이_없으면_budgetAmount는_null() throws Exception {
+        given(ledgerService.getBudget(MEMBER_ID, DEC)).willReturn(new BudgetAmountResponse(DEC, null));
+
+        mockMvc.perform(auth(get("/api/v1/ledger/budget")).param("yearMonth", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.budgetAmount").doesNotExist());
+    }
+
+    @Test
+    void 목표_조회도_토큰이_없으면_401() throws Exception {
+        mockMvc.perform(get("/api/v1/ledger/budget").param("yearMonth", "2026-12"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("A004"));
+        verifyNoInteractions(ledgerService);
+    }
+
+    @Test
+    void 목표_조회의_yearMonth가_없거나_형식이_틀리면_400() throws Exception {
+        mockMvc.perform(auth(get("/api/v1/ledger/budget")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+        mockMvc.perform(auth(get("/api/v1/ledger/budget")).param("yearMonth", "2026-13"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+        mockMvc.perform(auth(get("/api/v1/ledger/budget")).param("yearMonth", "2026/12"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+        verifyNoInteractions(ledgerService);
     }
 
     @Test

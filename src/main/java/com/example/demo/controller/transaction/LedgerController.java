@@ -1,5 +1,6 @@
 package com.example.demo.controller.transaction;
 
+import com.example.demo.dto.transaction.BudgetAmountResponse;
 import com.example.demo.dto.transaction.BudgetResponse;
 import com.example.demo.dto.transaction.BudgetUpdateRequest;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse;
@@ -29,6 +30,13 @@ public class LedgerController implements LedgerApi {
     public ApiResponse<MonthlyLedgerResponse> getMonthly(@LoginMember Long memberId,
                                                          @RequestParam YearMonth yearMonth) {
         return ApiResponse.success(ledgerService.getMonthly(memberId, yearMonth));
+    }
+
+    @GetMapping("/budget")
+    @Override
+    public ApiResponse<BudgetAmountResponse> getBudget(@LoginMember Long memberId,
+                                                       @RequestParam YearMonth yearMonth) {
+        return ApiResponse.success(ledgerService.getBudget(memberId, yearMonth));
     }
 
     @PutMapping("/budget")
