@@ -6,7 +6,6 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
-import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyUpdateRequest;
 import com.example.demo.dto.shouldibuy.VoteRequest;
@@ -42,16 +41,13 @@ public interface ShouldIBuyApi {
     ApiResponse<ShouldIBuyDetailResponse> createShouldIBuy(Long memberId, ShouldIBuyCreateRequest request);
 
     @Operation(summary = "살까말까 목록 (투표 중)", description = """
-            GROUP: 내 그룹들에 올라온 남의 글 중 투표 중 (여러 그룹에 올라와도 한 번만).
-            MINE: 내 글 중 투표 중. 두 탭의 개수(groupCount, mineCount)를 함께 줍니다.
+            그룹 탭(내 그룹들에 올라온 남의 글 중 투표 중, 여러 그룹에 올라와도 한 번만)과
+            내 글 탭(내 글 중 투표 중)을 한 번에 줍니다. 두 탭의 개수(groupCount, mineCount)도 함께 줍니다.
             """)
     @ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 잘못된 scope",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공")
     })
-    ApiResponse<ShouldIBuyListResponse> getShouldIBuys(
-            Long memberId, @Parameter(description = "탭 (기본 GROUP)", example = "GROUP") ShouldIBuyScope scope);
+    ApiResponse<ShouldIBuyListResponse> getShouldIBuys(Long memberId);
 
     @Operation(summary = "결정 대기 목록", description = "마감 시간이 지났는데 아직 결정하지 않은 내 글입니다 (마감이 오래된 순).")
     ApiResponse<List<ShouldIBuySummaryResponse>> getPendingDecisions(Long memberId);

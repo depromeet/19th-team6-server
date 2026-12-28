@@ -15,7 +15,6 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductUpdateRequest;
-import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyUpdateRequest;
 import com.example.demo.dto.shouldibuy.VoteChoice;
@@ -151,16 +150,17 @@ public class ShouldIBuyService {
         return new ShouldIBuyHistoryResponse(assembler.toSummaries(items, memberId, now()), hasNext, nextCursor);
     }
 
-    /** 탭별 투표 중인 글. 두 탭의 개수를 함께 준다. */
+    /** 그룹 탭 / 내 글 탭의 투표 중인 글을 한 번에 준다. */
     @Transactional(readOnly = true)
-    public ShouldIBuyListResponse getList(Long memberId, ShouldIBuyScope scope) {
+    public ShouldIBuyListResponse getList(Long memberId) {
         LocalDateTime now = now();
         long groupCount = postRepository.countVotingInMyGroups(memberId, ShouldIBuyStatus.OPEN, now);
         long mineCount = postRepository.countMyVoting(memberId, ShouldIBuyStatus.OPEN, now);
-        List<ShouldIBuyPost> posts = scope == ShouldIBuyScope.GROUP
-                ? postRepository.findVotingInMyGroups(memberId, ShouldIBuyStatus.OPEN, now)
-                : postRepository.findMyVoting(memberId, ShouldIBuyStatus.OPEN, now);
-        return new ShouldIBuyListResponse(groupCount, mineCount, assembler.toSummaries(posts, memberId, now));
+        List<ShouldIBuyPost> groupPosts = postRepository.findVotingInMyGroups(memberId, ShouldIBuyStatus.OPEN, now);
+        List<ShouldIBuyPost> minePosts = postRepository.findMyVoting(memberId, ShouldIBuyStatus.OPEN, now);
+        return new ShouldIBuyListResponse(groupCount, mineCount,
+                assembler.toSummaries(groupPosts, memberId, now),
+                assembler.toSummaries(minePosts, memberId, now));
     }
 
     /** 마감 시간이 지났는데 결정하지 않은 내 글 */

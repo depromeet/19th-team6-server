@@ -14,7 +14,6 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductUpdateRequest;
-import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.ShouldIBuyState;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyUpdateRequest;
@@ -213,17 +212,17 @@ class ShouldIBuyServiceJpaTest {
     void 그룹_탭은_여러_그룹에_올라온_글을_한_번만_보여준다() {
         Long postId = createBuyOrNot(List.of(groupA, groupB));
 
-        ShouldIBuyListResponse friendView = service.getList(friendId, ShouldIBuyScope.GROUP);
-        assertThat(friendView.items()).extracting(ShouldIBuySummaryResponse::id).containsExactly(postId);
+        ShouldIBuyListResponse friendView = service.getList(friendId);
+        assertThat(friendView.groupItems()).extracting(ShouldIBuySummaryResponse::id).containsExactly(postId);
         assertThat(friendView.groupCount()).isEqualTo(1);
         assertThat(friendView.mineCount()).isZero();
 
-        ShouldIBuyListResponse authorView = service.getList(authorId, ShouldIBuyScope.MINE);
-        assertThat(authorView.items()).extracting(ShouldIBuySummaryResponse::id).containsExactly(postId);
+        ShouldIBuyListResponse authorView = service.getList(authorId);
+        assertThat(authorView.mineItems()).extracting(ShouldIBuySummaryResponse::id).containsExactly(postId);
         assertThat(authorView.groupCount()).isZero();
         assertThat(authorView.mineCount()).isEqualTo(1);
-        assertThat(service.getList(authorId, ShouldIBuyScope.GROUP).items()).isEmpty();
-        assertThat(service.getList(strangerId, ShouldIBuyScope.GROUP).items()).isEmpty();
+        assertThat(service.getList(authorId).groupItems()).isEmpty();
+        assertThat(service.getList(strangerId).groupItems()).isEmpty();
     }
 
     @Test
@@ -365,8 +364,8 @@ class ShouldIBuyServiceJpaTest {
         assertThat(service.getDetail(postId, friendId).shouldIBuy().status()).isEqualTo(ShouldIBuyState.DECIDING);
         assertThat(service.getPendingDecisions(authorId)).extracting(ShouldIBuySummaryResponse::id)
                 .containsExactly(postId);
-        assertThat(service.getList(friendId, ShouldIBuyScope.GROUP).items()).isEmpty();
-        assertThat(service.getList(authorId, ShouldIBuyScope.MINE).mineCount()).isZero();
+        assertThat(service.getList(friendId).groupItems()).isEmpty();
+        assertThat(service.getList(authorId).mineCount()).isZero();
     }
 
     // ---- 결정 ----
@@ -547,7 +546,7 @@ class ShouldIBuyServiceJpaTest {
 
         assertError(() -> service.getDetail(postId, authorId), ShouldIBuyErrorCode.SHOULD_I_BUY_NOT_FOUND);
         assertError(() -> service.vote(postId, friendId, buy()), ShouldIBuyErrorCode.SHOULD_I_BUY_NOT_FOUND);
-        assertThat(service.getList(friendId, ShouldIBuyScope.GROUP).items()).isEmpty();
+        assertThat(service.getList(friendId).groupItems()).isEmpty();
         assertThat(service.getGroupList(groupA, friendId, GroupShouldIBuyFilter.ALL)).isEmpty();
         assertThat(service.getGroupList(groupB, friendId, GroupShouldIBuyFilter.ALL)).isEmpty();
         assertThat(jdbcTemplate.queryForObject("select deleted_at from should_i_buy_post where id = ?",
@@ -576,7 +575,7 @@ class ShouldIBuyServiceJpaTest {
     @Test
     void 목록_쿼리_수는_글_수와_상관없다() {
         createChoice(List.of(groupA));
-        long one = countQueries(() -> service.getList(friendId, ShouldIBuyScope.GROUP));
+        long one = countQueries(() -> service.getList(friendId));
         long oneInGroup = countQueries(() -> service.getGroupList(groupA, friendId, GroupShouldIBuyFilter.ALL));
 
         for (int i = 0; i < 4; i++) {
@@ -584,10 +583,10 @@ class ShouldIBuyServiceJpaTest {
             service.vote(created.shouldIBuy().id(), friendId,
                     new VoteRequest(VoteChoice.PRODUCT, created.shouldIBuy().products().get(0).id()));
         }
-        long five = countQueries(() -> service.getList(friendId, ShouldIBuyScope.GROUP));
+        long five = countQueries(() -> service.getList(friendId));
         long fiveInGroup = countQueries(() -> service.getGroupList(groupA, friendId, GroupShouldIBuyFilter.ALL));
 
-        assertThat(service.getList(friendId, ShouldIBuyScope.GROUP).items()).hasSize(5);
+        assertThat(service.getList(friendId).groupItems()).hasSize(5);
         assertThat(five).isEqualTo(one);
         assertThat(fiveInGroup).isEqualTo(oneInGroup);
     }

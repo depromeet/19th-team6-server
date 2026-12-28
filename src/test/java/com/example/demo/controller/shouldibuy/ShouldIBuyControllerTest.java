@@ -22,7 +22,6 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
 import com.example.demo.entity.shouldibuy.ShouldIBuyType;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
-import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.VoteChoice;
 import com.example.demo.dto.shouldibuy.VoteRequest;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
@@ -111,17 +110,17 @@ class ShouldIBuyControllerTest {
     }
 
     @Test
-    void 목록_scope_기본값은_GROUP_잘못된_값은_400() throws Exception {
-        given(shouldIBuyService.getList(eq(MEMBER_ID), any())).willReturn(new ShouldIBuyListResponse(2, 1, List.of()));
+    void 목록은_그룹_탭과_내_글_탭을_한_번에_준다() throws Exception {
+        given(shouldIBuyService.getList(MEMBER_ID))
+                .willReturn(new ShouldIBuyListResponse(2, 1, List.of(), List.of()));
 
         mockMvc.perform(auth(get("/api/v1/should-i-buys")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.groupCount").value(2))
-                .andExpect(jsonPath("$.data.mineCount").value(1));
-        verify(shouldIBuyService).getList(MEMBER_ID, ShouldIBuyScope.GROUP);
-
-        mockMvc.perform(auth(get("/api/v1/should-i-buys").param("scope", "ALL")))
-                .andExpect(status().isBadRequest());
+                .andExpect(jsonPath("$.data.mineCount").value(1))
+                .andExpect(jsonPath("$.data.groupItems").isArray())
+                .andExpect(jsonPath("$.data.mineItems").isArray());
+        verify(shouldIBuyService).getList(MEMBER_ID);
     }
 
     @Test
