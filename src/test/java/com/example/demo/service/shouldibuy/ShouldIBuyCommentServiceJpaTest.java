@@ -13,7 +13,6 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDuration;
 import com.example.demo.dto.shouldibuy.ShouldIBuyGroupResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
-import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.VoteChoice;
 import com.example.demo.dto.shouldibuy.VoteRequest;
 import com.example.demo.entity.group.GroupMember;
@@ -376,7 +375,7 @@ class ShouldIBuyCommentServiceJpaTest {
     private void assertCount(long expected) {
         assertThat(commentService.getComments(postId, friendId).commentCount()).isEqualTo(expected);
         assertThat(shouldIBuyService.getDetail(postId, friendId).shouldIBuy().commentCount()).isEqualTo(expected);
-        assertThat(shouldIBuyService.getList(friendId, ShouldIBuyScope.GROUP).items().get(0).commentCount())
+        assertThat(shouldIBuyService.getList(friendId).groupItems().get(0).commentCount())
                 .isEqualTo(expected);
     }
 

@@ -8,7 +8,9 @@ public record ShouldIBuyListResponse(
         long groupCount,
         @Schema(description = "내 글 탭(내 글 중 투표 중) 개수", example = "1")
         long mineCount,
-        @Schema(description = "선택한 탭의 글 (최신순)")
-        List<ShouldIBuySummaryResponse> items
+        @Schema(description = "그룹 탭 글 (최신순)")
+        List<ShouldIBuySummaryResponse> groupItems,
+        @Schema(description = "내 글 탭 글 (최신순)")
+        List<ShouldIBuySummaryResponse> mineItems
 ) {
 }

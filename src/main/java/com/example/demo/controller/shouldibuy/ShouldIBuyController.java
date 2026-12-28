@@ -6,7 +6,6 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
-import com.example.demo.dto.shouldibuy.ShouldIBuyScope;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyUpdateRequest;
 import com.example.demo.dto.shouldibuy.VoteRequest;
@@ -43,9 +42,8 @@ public class ShouldIBuyController implements ShouldIBuyApi {
 
     @GetMapping("/should-i-buys")
     @Override
-    public ApiResponse<ShouldIBuyListResponse> getShouldIBuys(@LoginMember Long memberId,
-                                                              @RequestParam(defaultValue = "GROUP") ShouldIBuyScope scope) {
-        return ApiResponse.success(shouldIBuyService.getList(memberId, scope));
+    public ApiResponse<ShouldIBuyListResponse> getShouldIBuys(@LoginMember Long memberId) {
+        return ApiResponse.success(shouldIBuyService.getList(memberId));
     }
 
     @GetMapping("/should-i-buys/pending-decisions")
