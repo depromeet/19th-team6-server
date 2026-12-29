@@ -74,10 +74,10 @@ class AuthServiceTest {
     class 카카오_로그인 {
 
         @Test
-        void 기존_회원이면_토큰을_발급하고_isNewMember는_false다() {
+        void 온보딩을_끝낸_기존_회원이면_토큰을_발급하고_isNewMember는_false다() {
             given(kakaoApiClient.getUserInfo(KAKAO_ACCESS_TOKEN)).willReturn(kakaoUser("카카오닉네임"));
             given(memberRepository.findByProviderAndProviderId(Provider.KAKAO, String.valueOf(KAKAO_ID)))
-                    .willReturn(Optional.of(member()));
+                    .willReturn(Optional.of(onboardedMember()));
             given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
 
             LoginResponse response = authService.kakaoLogin(KAKAO_ACCESS_TOKEN);
@@ -92,6 +92,20 @@ class AuthServiceTest {
             assertThat(captor.getValue().getMemberId()).isEqualTo(MEMBER_ID);
             assertThat(captor.getValue().getTokenHash()).isEqualTo(TokenHasher.sha256(response.refreshToken()));
             assertThat(captor.getValue().getTokenHash()).isNotEqualTo(response.refreshToken());
+        }
+
+        @Test
+        void 가입했지만_온보딩을_끝내지_않은_회원이면_isNewMember는_true다() {
+            given(kakaoApiClient.getUserInfo(KAKAO_ACCESS_TOKEN)).willReturn(kakaoUser("카카오닉네임"));
+            given(memberRepository.findByProviderAndProviderId(Provider.KAKAO, String.valueOf(KAKAO_ID)))
+                    .willReturn(Optional.of(member()));
+            given(refreshTokenRepository.findByMemberId(MEMBER_ID)).willReturn(Optional.empty());
+
+            LoginResponse response = authService.kakaoLogin(KAKAO_ACCESS_TOKEN);
+
+            assertThat(response.isNewMember()).isTrue();
+            assertThat(jwtProvider.getMemberIdFromAccessToken(response.accessToken())).contains(MEMBER_ID);
+            verify(memberRepository, never()).save(any());
         }
 
         @Test
@@ -296,6 +310,12 @@ class AuthServiceTest {
     private KakaoUserResponse kakaoUser(String nickname) {
         return new KakaoUserResponse(KAKAO_ID,
                 new KakaoAccount(new Profile(nickname, "https://example.com/profile.png")));
+    }
+
+    private Member onboardedMember() {
+        Member member = member();
+        member.completeOnboarding("기존회원", LocalDateTime.now());
+        return member;
     }
 
     private Member member() {

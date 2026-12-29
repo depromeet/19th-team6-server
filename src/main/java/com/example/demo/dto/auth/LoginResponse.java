@@ -7,7 +7,7 @@ public record LoginResponse(
         String accessToken,
         @Schema(description = "서버 refreshToken (재발급 시 사용)")
         String refreshToken,
-        @Schema(description = "이번 로그인으로 새로 가입된 회원이면 true")
+        @Schema(description = "온보딩(약관 동의 + 닉네임 설정)을 아직 끝내지 않은 회원이면 true. true 면 온보딩 화면으로 보낸다")
         boolean isNewMember
 ) {
 

@@ -5,6 +5,7 @@ import com.example.demo.dto.member.CommunityProfileResponse;
 import com.example.demo.dto.member.MyInfoResponse;
 import com.example.demo.dto.member.NotificationSettingsResponse;
 import com.example.demo.dto.member.NotificationSettingsUpdateRequest;
+import com.example.demo.dto.member.OnboardingRequest;
 import com.example.demo.dto.member.ProfileUpdateRequest;
 import com.example.demo.dto.member.WithdrawalRequest;
 import com.example.demo.dto.member.WithdrawalSummaryResponse;
@@ -19,13 +20,32 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Member", description = "내 정보 API")
 public interface MemberApi {
 
-    @Operation(summary = "내 정보 조회", description = "마이 탭 상단. 커뮤니티 닉네임은 설정 전이면 null.")
+    @Operation(summary = "내 정보 조회", description = """
+            마이 탭 상단. 커뮤니티 닉네임은 설정 전이면 null.
+            onboardingCompleted: 온보딩(약관 동의 + 닉네임 설정)을 끝냈는지, marketingAgreed: 마케팅 수신 동의 여부 (온보딩 전이면 false).
+            """)
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "M001 없는 회원",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     ApiResponse<MyInfoResponse> getMyInfo(Long memberId);
+
+    @Operation(summary = "온보딩 (약관 동의 + 닉네임 설정)", description = """
+            로그인 응답의 isNewMember 가 true 면 약관 동의 · 이름 입력 화면을 보여 주고 이 API 를 호출한 뒤 홈으로 이동합니다.
+            온보딩을 끝내기 전에는 앱을 껐다 켜서 다시 로그인해도 isNewMember 가 true 입니다.
+            닉네임: 1~10자, 한글 · 영어 · 숫자만, 공백 불가 (프로필 수정과 같은 규칙).
+            agreeAge14 · agreeTerms · agreePrivacy 는 true 여야 하고, agreeMarketing 은 선택입니다 (생략하면 false).
+            응답은 내 정보 조회와 같습니다.
+            """)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "온보딩 완료"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 닉네임 형식 오류 · 필수 약관 미동의",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "M003 이미 온보딩을 완료한 회원",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    ApiResponse<MyInfoResponse> completeOnboarding(Long memberId, OnboardingRequest request);
 
     @Operation(summary = "프로필 수정", description = """
             닉네임: 1~10자, 한글 · 영어 · 숫자만, 공백 불가 (중복 허용). 기존 닉네임은 규칙에 안 맞아도 수정할 때까지 그대로 둡니다.

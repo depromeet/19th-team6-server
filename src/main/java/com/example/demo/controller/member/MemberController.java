@@ -5,6 +5,7 @@ import com.example.demo.dto.member.CommunityProfileResponse;
 import com.example.demo.dto.member.MyInfoResponse;
 import com.example.demo.dto.member.NotificationSettingsResponse;
 import com.example.demo.dto.member.NotificationSettingsUpdateRequest;
+import com.example.demo.dto.member.OnboardingRequest;
 import com.example.demo.dto.member.ProfileUpdateRequest;
 import com.example.demo.dto.member.WithdrawalRequest;
 import com.example.demo.dto.member.WithdrawalSummaryResponse;
@@ -36,6 +37,13 @@ public class MemberController implements MemberApi {
     @Override
     public ApiResponse<MyInfoResponse> getMyInfo(@LoginMember Long memberId) {
         return ApiResponse.success(memberService.getMyInfo(memberId));
+    }
+
+    @PostMapping("/onboarding")
+    @Override
+    public ApiResponse<MyInfoResponse> completeOnboarding(
+            @LoginMember Long memberId, @Valid @RequestBody OnboardingRequest request) {
+        return ApiResponse.success(memberService.completeOnboarding(memberId, request));
     }
 
     @PatchMapping("/profile")
