@@ -14,11 +14,15 @@ public record MyInfoResponse(
         @Schema(description = "커뮤니티 닉네임 (설정 전이면 null)", nullable = true, example = "절약왕뭉치")
         String communityNickname,
         @Schema(description = "로그인 수단: KAKAO / APPLE", example = "KAKAO")
-        Provider provider
+        Provider provider,
+        @Schema(description = "온보딩(약관 동의 + 닉네임 설정)을 끝냈는지", example = "true")
+        boolean onboardingCompleted,
+        @Schema(description = "마케팅 정보 수신 동의 여부 (온보딩 전이면 false)", example = "false")
+        boolean marketingAgreed
 ) {
 
-    public static MyInfoResponse from(Member member) {
+    public static MyInfoResponse of(Member member, boolean marketingAgreed) {
         return new MyInfoResponse(member.getId(), member.getNickname(), member.getProfileImageUrl(),
-                member.getCommunityNickname(), member.getProvider());
+                member.getCommunityNickname(), member.getProvider(), member.isOnboardingCompleted(), marketingAgreed);
     }
 }

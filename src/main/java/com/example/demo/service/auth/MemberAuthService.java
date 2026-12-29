@@ -11,7 +11,6 @@ import com.example.demo.global.security.jwt.JwtProvider;
 import com.example.demo.repository.auth.RefreshTokenRepository;
 import com.example.demo.repository.member.MemberRepository;
 import java.time.LocalDateTime;
-import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,18 +34,17 @@ public class MemberAuthService {
 
     /**
      * provider + providerId 로 회원을 조회하고, 없으면 가입시킨 뒤 서버 토큰을 발급한다.
+     * isNewMember 는 가입 여부가 아니라 온보딩을 아직 안 끝낸 회원인지로 정한다 (온보딩 도중 앱을 껐다 켜도 다시 온보딩으로).
      */
     @Transactional
     public LoginResponse loginOrSignUp(SocialProfile profile) {
-        Optional<Member> existingMember =
-                memberRepository.findByProviderAndProviderId(profile.provider(), profile.providerId());
-        boolean isNewMember = existingMember.isEmpty();
-        Member member = existingMember.orElseGet(() -> memberRepository.save(
-                Member.create(profile.provider(), profile.providerId(), resolveNickname(profile.nickname()),
-                        profile.profileImageUrl())
-        ));
+        Member member = memberRepository.findByProviderAndProviderId(profile.provider(), profile.providerId())
+                .orElseGet(() -> memberRepository.save(
+                        Member.create(profile.provider(), profile.providerId(), resolveNickname(profile.nickname()),
+                                profile.profileImageUrl())
+                ));
 
-        return LoginResponse.of(issueTokens(member.getId()), isNewMember);
+        return LoginResponse.of(issueTokens(member.getId()), !member.isOnboardingCompleted());
     }
 
     /**

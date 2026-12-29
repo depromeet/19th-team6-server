@@ -62,6 +62,10 @@ public class Member extends BaseTimeEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    /** 온보딩(약관 동의 + 닉네임 설정)을 끝낸 시각. 소셜 로그인으로 가입만 하고 온보딩 전이면 null */
+    @Column(name = "onboarding_completed_at")
+    private LocalDateTime onboardingCompletedAt;
+
     private Member(Provider provider, String providerId, String nickname, String profileImageUrl) {
         this.provider = provider;
         this.providerId = providerId;
@@ -81,6 +85,16 @@ public class Member extends BaseTimeEntity {
     /** 형식(1~10자, 한글 · 영어 · 숫자)은 요청 DTO 가 검사하고, 중복은 서비스가 검사한다. */
     public void updateCommunityNickname(String communityNickname) {
         this.communityNickname = communityNickname;
+    }
+
+    /** 온보딩 완료: 닉네임을 저장하고 완료 시각을 남긴다. 형식은 요청 DTO 가, 중복 완료는 서비스가 검사한다. */
+    public void completeOnboarding(String nickname, LocalDateTime now) {
+        this.nickname = Objects.requireNonNull(nickname);
+        this.onboardingCompletedAt = Objects.requireNonNull(now);
+    }
+
+    public boolean isOnboardingCompleted() {
+        return onboardingCompletedAt != null;
     }
 
     public boolean hasCommunityNickname() {
