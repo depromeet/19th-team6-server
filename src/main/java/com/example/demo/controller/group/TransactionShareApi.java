@@ -17,6 +17,7 @@ public interface TransactionShareApi {
     @Operation(summary = "내역을 여러 그룹에 공유", description = """
             내역마다 보낼 그룹을 고릅니다 (items 최대 20개). 그룹마다 그 그룹에 보낼 내역을 소비 공유 카드 1개로 묶어 보냅니다.
             그룹은 모두 내 그룹, 내역은 모두 내 지출이어야 합니다.
+            보낸 그룹은 내역의 공유 그룹으로 남아 내역 조회의 sharedGroups 에 보입니다 (내역 수정의 groupIds 로 바꿀 수 있음).
             """)
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "전송 성공 (그룹별 카드)"),

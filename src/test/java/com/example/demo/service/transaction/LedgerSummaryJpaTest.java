@@ -13,6 +13,7 @@ import com.example.demo.dto.transaction.MonthlyLedgerResponse;
 import com.example.demo.dto.transaction.MonthlyRecapResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
+import com.example.demo.dto.transaction.TransactionUpdateRequest;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.member.Provider;
 import com.example.demo.entity.transaction.DailySummary;
@@ -25,6 +26,7 @@ import com.example.demo.global.exception.BusinessException;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.transaction.DailySummaryRepository;
 import com.example.demo.repository.transaction.MonthlySummaryRepository;
+import com.example.demo.service.group.ChatMessageService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,6 +48,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,6 +75,9 @@ class LedgerSummaryJpaTest {
         }
     }
 
+    /** 공유 그룹 변경은 TransactionShareEditJpaTest 에서 검증한다 (여기서는 groupIds 를 보내지 않음). */
+    @MockitoBean
+    private ChatMessageService chatMessageService;
     @Autowired
     private TransactionService transactionService;
     @Autowired
@@ -160,7 +166,7 @@ class LedgerSummaryJpaTest {
         monthlySummaryRepository.save(december);
 
         transactionService.update(memberId, created.id(),
-                new TransactionRequest(TransactionType.EXPENSE, cafeId, "옮김", 7000, JAN_02));
+                new TransactionUpdateRequest(TransactionType.EXPENSE, cafeId, "옮김", 7000, JAN_02, null));
 
         assertDaily(DEC_18, 1000, 0);
         assertMonthly(YearMonth.of(2026, 12), 1000, 0);
@@ -174,7 +180,7 @@ class LedgerSummaryJpaTest {
         TransactionResponse created = create(TransactionType.EXPENSE, foodId, 5000, DEC_18);
 
         transactionService.update(memberId, created.id(),
-                new TransactionRequest(TransactionType.INCOME, salaryId, "환불", 5000, DEC_18));
+                new TransactionUpdateRequest(TransactionType.INCOME, salaryId, "환불", 5000, DEC_18, null));
 
         assertDaily(DEC_18, 0, 5000);
         assertMonthly(YearMonth.of(2026, 12), 0, 5000);

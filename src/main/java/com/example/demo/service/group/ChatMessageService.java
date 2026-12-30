@@ -15,6 +15,7 @@ import com.example.demo.entity.group.MessageType;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.transaction.MonthlySummary;
 import com.example.demo.entity.transaction.Transaction;
+import com.example.demo.entity.transaction.TransactionShare;
 import com.example.demo.exception.group.GroupErrorCode;
 import com.example.demo.exception.transaction.TransactionErrorCode;
 import com.example.demo.global.exception.BusinessException;
@@ -26,6 +27,7 @@ import com.example.demo.repository.group.GroupRoomRepository;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.transaction.MonthlySummaryRepository;
 import com.example.demo.repository.transaction.TransactionRepository;
+import com.example.demo.repository.transaction.TransactionShareRepository;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -67,6 +69,7 @@ public class ChatMessageService {
     private final GroupMemberRepository groupMemberRepository;
     private final MemberRepository memberRepository;
     private final TransactionRepository transactionRepository;
+    private final TransactionShareRepository transactionShareRepository;
     private final MonthlySummaryRepository monthlySummaryRepository;
     private final GroupMemberValidator groupMemberValidator;
     private final ChatMessageRecorder chatMessageRecorder;
@@ -129,6 +132,41 @@ public class ChatMessageService {
             responses.add(new TransactionShareResponse(groupId, toResponse(card, group, memberId)));
         });
         return responses;
+    }
+
+    /**
+     * 내역 수정의 "그룹에 공유". groupIds 로 공유 그룹을 바꾼다 (빈 목록이면 전부 해제).
+     * 새로 추가된 그룹에는 이 내역만 담은 소비 공유 카드를 보내고, 빠진 그룹은 공유 행을 지우고 그 그룹 카드에서 이 내역을 뺀다
+     * (내역 삭제처럼 카드에서 빠지고, 남은 내역이 없으면 삭제된 카드로 보인다).
+     * 그룹은 모두 지금 내 그룹이어야 하고(아니면 403), 공유하려면 지출이어야 한다(아니면 400).
+     * 이미 나간 그룹의 공유는 응답에 보이지 않으므로 건드리지 않는다. 내역 소유자 확인은 호출하는 쪽에서 한다.
+     */
+    public void replaceTransactionShares(Long memberId, Transaction transaction, Collection<Long> groupIds) {
+        Set<Long> requested = new LinkedHashSet<>(groupIds);
+        Set<Long> myGroupIds = new HashSet<>(groupMemberRepository.findGroupIdsByMemberId(memberId));
+        if (!myGroupIds.containsAll(requested)) {
+            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
+        }
+        if (!requested.isEmpty() && !transaction.isExpense()) {
+            throw new BusinessException(GroupErrorCode.ONLY_EXPENSE_SHAREABLE);
+        }
+        Set<Long> current = new HashSet<>(transactionShareRepository.findGroupIdsByTransactionId(transaction.getId()));
+        current.retainAll(myGroupIds);
+
+        List<Long> removed = current.stream().filter(groupId -> !requested.contains(groupId)).toList();
+        if (!removed.isEmpty()) {
+            transactionShareRepository.deleteByTransactionIdAndGroupIdIn(transaction.getId(), removed);
+            chatMessageTransactionRepository.deleteByTransactionIdAndGroupIdIn(transaction.getId(), removed);
+        }
+        List<Long> added = requested.stream().filter(groupId -> !current.contains(groupId)).toList();
+        if (added.isEmpty()) {
+            return;
+        }
+        Map<Long, GroupRoom> groups = groupRoomRepository.findAllById(added).stream()
+                .collect(Collectors.toMap(GroupRoom::getId, Function.identity()));
+        for (Long groupId : added) {
+            sendTransactionCard(groups.get(groupId), memberId, List.of(transaction));
+        }
     }
 
     /** 월말결산 공유. 아낀 금액 = 그 달 목표 - 지출 (서버 계산, 음수 가능). 목표가 없으면 400. */
@@ -218,7 +256,19 @@ public class ChatMessageService {
         for (Transaction transaction : transactions) {
             chatMessageTransactionRepository.save(ChatMessageTransaction.create(card, transaction));
         }
+        saveShares(group, transactions);
         return card;
+    }
+
+    /** 카드를 보낸 그룹을 내역의 공유 그룹(TransactionShare)으로 남긴다. 이미 공유된 내역은 건너뛴다. */
+    private void saveShares(GroupRoom group, List<Transaction> transactions) {
+        Set<Long> alreadyShared = new HashSet<>(transactionShareRepository.findSharedTransactionIds(group.getId(),
+                transactions.stream().map(Transaction::getId).toList()));
+        for (Transaction transaction : transactions) {
+            if (alreadyShared.add(transaction.getId())) {
+                transactionShareRepository.save(TransactionShare.create(transaction, group));
+            }
+        }
     }
 
     private ChatMessageResponse toResponse(ChatMessage message, GroupRoom group, Long memberId) {
