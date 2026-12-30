@@ -35,6 +35,15 @@ public record ImageProperties(String bucket, String region, String publicBaseUrl
         return url.startsWith(publicBaseUrl + "/");
     }
 
+    /** 우리 버킷에 올린 사진 주소면 S3 키, 아니면(외부 주소 · 공개 주소 설정 없음) null. */
+    public String keyOf(String url) {
+        if (publicBaseUrl == null || url == null || !isUploadedImageUrl(url)) {
+            return null;
+        }
+        String key = url.substring(publicBaseUrl.length() + 1);
+        return key.isEmpty() ? null : key;
+    }
+
     public String imageUrl(String key) {
         return publicBaseUrl + "/" + key;
     }

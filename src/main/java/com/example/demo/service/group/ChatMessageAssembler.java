@@ -39,6 +39,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *     <li>소비 공유: 남은 내역만 (수정된 값 그대로), 전부 삭제됐으면 deleted=true</li>
  *     <li>살까말까: 지금 상태와 상품(순서대로, 상품별 첫 사진), 삭제된 글은 deleted=true 로 내용을 비움</li>
+ *     <li>보낸 사람이 탈퇴한 TEXT · IMAGE · MONTHLY_RECAP: 메시지 자체를 deleted=true 로 (탈퇴할 때 내용도 비운다)</li>
  * </ul>
  * 메시지 수와 상관없이 쿼리는 카드 종류별로 한 번씩 (소비 내역 / 살까말까 / 상품+사진).
  * 넘기는 메시지는 보낸 사람을 fetch join 해서 가져와야 한다.
@@ -74,7 +75,7 @@ public class ChatMessageAssembler {
         Map<Long, String> previews = new HashMap<>();
         for (ChatMessage message : messages) {
             String preview = switch (message.getType()) {
-                case TEXT -> message.getContent();
+                case TEXT -> isDeletedByWithdrawal(message) ? null : message.getContent();
                 case TRANSACTION -> transactionPreview(cards.transactions(message.getId()));
                 case SHOULD_I_BUY -> {
                     Long postId = postIdOf(message);
@@ -94,8 +95,13 @@ public class ChatMessageAssembler {
                                            LocalDateTime now) {
         MessageType type = message.getType();
         if (type.isSystem()) {
-            return new ChatMessageResponse(message.getId(), type, null, false, null, null, null, null, null,
+            return new ChatMessageResponse(message.getId(), type, null, false, false, null, null, null, null, null,
                     new SystemMessageResponse(message.getSender().displayNickname(), group.getName()),
+                    message.getCreatedAt());
+        }
+        if (isDeletedByWithdrawal(message)) {
+            return new ChatMessageResponse(message.getId(), type, ChatSenderResponse.from(message.getSender()),
+                    message.getSender().getId().equals(viewerId), true, null, null, null, null, null, null,
                     message.getCreatedAt());
         }
         TransactionCardResponse transactionCard = null;
@@ -115,9 +121,16 @@ public class ChatMessageAssembler {
             }
         }
         return new ChatMessageResponse(message.getId(), type, ChatSenderResponse.from(message.getSender()),
-                message.getSender().getId().equals(viewerId),
+                message.getSender().getId().equals(viewerId), false,
                 type == MessageType.TEXT ? message.getContent() : null,
                 message.getImageUrl(), transactionCard, shouldIBuy, monthlyRecap, null, message.getCreatedAt());
+    }
+
+    /** 탈퇴한 회원이 보낸 글 · 사진 · 월말결산 (소비 공유 · 살까말까 카드는 원본이 지워져 카드가 deleted 로 보인다) */
+    private static boolean isDeletedByWithdrawal(ChatMessage message) {
+        MessageType type = message.getType();
+        return (type == MessageType.TEXT || type == MessageType.IMAGE || type == MessageType.MONTHLY_RECAP)
+                && message.getSender().isWithdrawn();
     }
 
     private static ShouldIBuyCardResponse shouldIBuyCard(Long postId, Cards cards, LocalDateTime now) {
