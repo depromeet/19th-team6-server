@@ -4,6 +4,7 @@ import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionBulkRequest;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
+import com.example.demo.dto.transaction.TransactionUpdateRequest;
 import com.example.demo.global.response.ApiResponse;
 import com.example.demo.global.security.LoginMember;
 import com.example.demo.service.transaction.FavoriteService;
@@ -55,7 +56,7 @@ public class TransactionController implements TransactionApi {
     @Override
     public ApiResponse<TransactionResponse> updateTransaction(@LoginMember Long memberId,
                                                               @PathVariable Long transactionId,
-                                                              @Valid @RequestBody TransactionRequest request) {
+                                                              @Valid @RequestBody TransactionUpdateRequest request) {
         return ApiResponse.success(transactionService.update(memberId, transactionId, request));
     }
 

@@ -1,8 +1,10 @@
 package com.example.demo.service.transaction;
 
 import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
+import com.example.demo.dto.transaction.SharedGroupResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
+import com.example.demo.dto.transaction.TransactionUpdateRequest;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.transaction.MonthlySummary;
 import com.example.demo.entity.transaction.Transaction;
@@ -14,10 +16,16 @@ import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.transaction.MonthlySummaryRepository;
 import com.example.demo.repository.transaction.TransactionRepository;
+import com.example.demo.repository.transaction.SharedGroupRow;
+import com.example.demo.repository.transaction.TransactionShareRepository;
+import com.example.demo.service.group.ChatMessageService;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +40,8 @@ public class TransactionService {
     private final MemberRepository memberRepository;
     private final CategoryService categoryService;
     private final SummaryService summaryService;
+    private final TransactionShareRepository transactionShareRepository;
+    private final ChatMessageService chatMessageService;
 
     public TransactionResponse create(Long memberId, TransactionRequest request) {
         return TransactionResponse.from(record(memberId, request.type(), request.categoryId(), request.content(),
@@ -60,8 +70,11 @@ public class TransactionService {
         return transaction;
     }
 
-    /** 이전 날짜 · 타입의 합계에서 빼고 새 날짜 · 타입의 합계에 더한다 (다른 달로 옮겨도 각 달 합계가 맞게). */
-    public TransactionResponse update(Long memberId, Long transactionId, TransactionRequest request) {
+    /**
+     * 이전 날짜 · 타입의 합계에서 빼고 새 날짜 · 타입의 합계에 더한다 (다른 달로 옮겨도 각 달 합계가 맞게).
+     * groupIds 가 null 이면 공유 그룹은 그대로, 아니면 그 목록으로 바꾼다 (ChatMessageService.replaceTransactionShares).
+     */
+    public TransactionResponse update(Long memberId, Long transactionId, TransactionUpdateRequest request) {
         Transaction transaction = getOwnTransaction(memberId, transactionId);
         validateContent(request.content());
         TransactionCategory category = getCategoryOfType(memberId, request.categoryId(), request.type());
@@ -78,7 +91,11 @@ public class TransactionService {
             summaryService.add(memberId, oldDate, oldType, -oldAmount);
             summaryService.add(memberId, transaction.getDate(), transaction.getType(), transaction.getAmount());
         }
-        return TransactionResponse.from(transaction);
+        if (request.groupIds() != null) {
+            chatMessageService.replaceTransactionShares(memberId, transaction, request.groupIds());
+        }
+        return TransactionResponse.from(transaction,
+                sharedGroupsOf(memberId, List.of(transactionId)).getOrDefault(transactionId, List.of()));
     }
 
     public void delete(Long memberId, Long transactionId) {
@@ -91,9 +108,12 @@ public class TransactionService {
     public MonthlyTransactionsResponse getMonthly(Long memberId, YearMonth yearMonth) {
         LocalDate start = yearMonth.atDay(1);
         LocalDate end = yearMonth.atEndOfMonth();
-        List<TransactionResponse> transactions = transactionRepository
-                .findAllByMemberIdAndDateBetweenOrderByDateDescIdDesc(memberId, start, end).stream()
-                .map(TransactionResponse::from)
+        List<Transaction> found = transactionRepository
+                .findAllByMemberIdAndDateBetweenOrderByDateDescIdDesc(memberId, start, end);
+        Map<Long, List<SharedGroupResponse>> sharedGroups =
+                sharedGroupsOf(memberId, found.stream().map(Transaction::getId).toList());
+        List<TransactionResponse> transactions = found.stream()
+                .map(t -> TransactionResponse.from(t, sharedGroups.getOrDefault(t.getId(), List.of())))
                 .toList();
         Optional<MonthlySummary> summary = monthlySummaryRepository.findByMemberIdAndMonth(memberId, start);
         return new MonthlyTransactionsResponse(
@@ -102,6 +122,16 @@ public class TransactionService {
                 summary.map(MonthlySummary::getTotalIncome).orElse(0L),
                 transactions
         );
+    }
+
+    /** 내역 id → 공유된 그룹 (지금 내가 속한 그룹만, 그룹 id 순). 내역 수와 상관없이 쿼리 1번. */
+    private Map<Long, List<SharedGroupResponse>> sharedGroupsOf(Long memberId, Collection<Long> transactionIds) {
+        if (transactionIds.isEmpty()) {
+            return Map.of();
+        }
+        return transactionShareRepository.findSharedGroupsOfMember(memberId, transactionIds).stream()
+                .collect(Collectors.groupingBy(SharedGroupRow::transactionId,
+                        Collectors.mapping(SharedGroupResponse::from, Collectors.toList())));
     }
 
     Transaction getOwnTransaction(Long memberId, Long transactionId) {

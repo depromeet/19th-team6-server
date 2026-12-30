@@ -162,7 +162,7 @@ class ChatMessageServiceJpaTest {
     @AfterEach
     void tearDown() {
         jdbcTemplate.update("update should_i_buy_post set purchased_product_id = null");
-        for (String table : List.of("chat_message_transaction", "should_i_buy_share", "chat_message",
+        for (String table : List.of("transaction_share", "chat_message_transaction", "should_i_buy_share", "chat_message",
                 "should_i_buy_product_image", "should_i_buy_product", "should_i_buy_post", "transactions",
                 "monthly_summary", "transaction_category", "group_member", "group_room", "member")) {
             jdbcTemplate.update("delete from " + table);
@@ -380,6 +380,7 @@ class ChatMessageServiceJpaTest {
         assertThat(itemIds(responses.get(1).message())).containsExactlyInAnyOrder(t1, t3);
         assertThat(count("select count(*) from chat_message where type = 'TRANSACTION'")).isEqualTo(2);
         assertThat(count("select count(*) from chat_message_transaction")).isEqualTo(4);
+        assertThat(count("select count(*) from transaction_share")).isEqualTo(4);
         List<Long> cardIds = responses.stream().map(response -> response.message().id()).toList();
         assertThat(eventPublisher.events).filteredOn(event -> cardIds.contains(event.id()))
                 .allSatisfy(event -> assertThat(event.type()).isEqualTo(ChatEventType.MESSAGE))

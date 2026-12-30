@@ -1,6 +1,7 @@
 package com.example.demo.controller.transaction;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -74,7 +75,7 @@ class TransactionControllerTest {
     @Test
     void 등록하면_토큰의_memberId로_서비스를_호출한다() throws Exception {
         given(transactionService.create(eq(MEMBER_ID), any(TransactionRequest.class))).willReturn(
-                new TransactionResponse(100L, TransactionType.EXPENSE, 1L, "식비", "food", "편의점", 3000, DEC_18));
+                new TransactionResponse(100L, TransactionType.EXPENSE, 1L, "식비", "food", "편의점", 3000, DEC_18, List.of()));
 
         mockMvc.perform(auth(post("/api/v1/transactions")).content(VALID_BODY))
                 .andExpect(status().isOk())
@@ -144,6 +145,20 @@ class TransactionControllerTest {
     }
 
     @Test
+    void 수정의_groupIds는_생략하면_null_빈_배열이면_빈_목록으로_넘긴다() throws Exception {
+        mockMvc.perform(auth(patch("/api/v1/transactions/100")).content(VALID_BODY))
+                .andExpect(status().isOk());
+        verify(transactionService).update(eq(MEMBER_ID), eq(100L),
+                argThat(request -> request != null && request.groupIds() == null));
+
+        String withEmpty = VALID_BODY.strip().replace("}", ",\"groupIds\":[]}");
+        mockMvc.perform(auth(patch("/api/v1/transactions/101")).content(withEmpty))
+                .andExpect(status().isOk());
+        verify(transactionService).update(eq(MEMBER_ID), eq(101L),
+                argThat(request -> request != null && request.groupIds() != null && request.groupIds().isEmpty()));
+    }
+
+    @Test
     void 삭제() throws Exception {
         mockMvc.perform(auth(delete("/api/v1/transactions/100")))
                 .andExpect(status().isOk());
@@ -174,7 +189,7 @@ class TransactionControllerTest {
     @Test
     void 즐겨찾기로_거래_내역_기록() throws Exception {
         given(favoriteService.record(MEMBER_ID, 50L)).willReturn(
-                new TransactionResponse(200L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500, DEC_18));
+                new TransactionResponse(200L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500, DEC_18, List.of()));
 
         mockMvc.perform(auth(post("/api/v1/transactions/from-favorite/50")))
                 .andExpect(status().isOk())

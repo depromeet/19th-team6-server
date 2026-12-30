@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
+import com.example.demo.dto.transaction.TransactionUpdateRequest;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.transaction.Transaction;
 import com.example.demo.entity.transaction.TransactionCategory;
@@ -28,6 +29,8 @@ import com.example.demo.global.exception.ErrorCode;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.transaction.MonthlySummaryRepository;
 import com.example.demo.repository.transaction.TransactionRepository;
+import com.example.demo.repository.transaction.TransactionShareRepository;
+import com.example.demo.service.group.ChatMessageService;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -58,6 +61,10 @@ class TransactionServiceTest {
     private CategoryService categoryService;
     @Mock
     private SummaryService summaryService;
+    @Mock
+    private TransactionShareRepository transactionShareRepository;
+    @Mock
+    private ChatMessageService chatMessageService;
 
     @InjectMocks
     private TransactionService transactionService;
@@ -129,7 +136,7 @@ class TransactionServiceTest {
         Transaction saved = transaction(100L, me, food, 5000, DEC_18);
         given(transactionRepository.findById(100L)).willReturn(Optional.of(saved));
 
-        transactionService.update(MEMBER_ID, 100L, request(TransactionType.EXPENSE, 1L, 7000, DEC_18));
+        transactionService.update(MEMBER_ID, 100L, updateRequest(TransactionType.EXPENSE, 1L, 7000, DEC_18));
 
         verify(summaryService).add(MEMBER_ID, DEC_18, TransactionType.EXPENSE, 2000);
         verify(summaryService, times(1)).add(any(), any(), any(), anyLong());
@@ -141,7 +148,7 @@ class TransactionServiceTest {
         given(transactionRepository.findById(100L)).willReturn(Optional.of(saved));
         LocalDate jan2 = LocalDate.of(2027, 1, 2);
 
-        transactionService.update(MEMBER_ID, 100L, request(TransactionType.EXPENSE, 1L, 5000, jan2));
+        transactionService.update(MEMBER_ID, 100L, updateRequest(TransactionType.EXPENSE, 1L, 5000, jan2));
 
         verify(summaryService).add(MEMBER_ID, DEC_18, TransactionType.EXPENSE, -5000);
         verify(summaryService).add(MEMBER_ID, jan2, TransactionType.EXPENSE, 5000);
@@ -153,7 +160,7 @@ class TransactionServiceTest {
         Transaction saved = transaction(100L, me, food, 5000, DEC_18);
         given(transactionRepository.findById(100L)).willReturn(Optional.of(saved));
 
-        transactionService.update(MEMBER_ID, 100L, request(TransactionType.INCOME, 9L, 8000, DEC_18));
+        transactionService.update(MEMBER_ID, 100L, updateRequest(TransactionType.INCOME, 9L, 8000, DEC_18));
 
         verify(summaryService).add(MEMBER_ID, DEC_18, TransactionType.EXPENSE, -5000);
         verify(summaryService).add(MEMBER_ID, DEC_18, TransactionType.INCOME, 8000);
@@ -164,7 +171,7 @@ class TransactionServiceTest {
     void 다른_회원의_내역을_수정하면_403이고_합계를_건드리지_않는다() {
         given(transactionRepository.findById(100L)).willReturn(Optional.of(transaction(100L, other, food, 5000, DEC_18)));
 
-        assertError(() -> transactionService.update(MEMBER_ID, 100L, request(TransactionType.EXPENSE, 1L, 1, DEC_18)),
+        assertError(() -> transactionService.update(MEMBER_ID, 100L, updateRequest(TransactionType.EXPENSE, 1L, 1, DEC_18)),
                 TransactionErrorCode.TRANSACTION_ACCESS_DENIED);
         verifyNoInteractions(summaryService);
     }
@@ -214,6 +221,10 @@ class TransactionServiceTest {
 
     private TransactionRequest request(TransactionType type, long categoryId, int amount, LocalDate date) {
         return new TransactionRequest(type, categoryId, "내역", amount, date);
+    }
+
+    private TransactionUpdateRequest updateRequest(TransactionType type, long categoryId, int amount, LocalDate date) {
+        return new TransactionUpdateRequest(type, categoryId, "내역", amount, date, null);
     }
 
     private void assertError(Runnable action, ErrorCode errorCode) {
