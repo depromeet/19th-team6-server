@@ -2,6 +2,8 @@ package com.example.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,6 +26,7 @@ import com.example.demo.entity.group.GroupRoom;
 import com.example.demo.entity.member.Member;
 import com.example.demo.entity.member.NotificationSetting;
 import com.example.demo.entity.member.Provider;
+import com.example.demo.entity.member.TermsAgreement;
 import com.example.demo.entity.report.Report;
 import com.example.demo.entity.report.ReportReason;
 import com.example.demo.entity.report.ReportTargetType;
@@ -51,6 +54,7 @@ import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +100,9 @@ class WithdrawalIntegrationTest {
     private GroupRoom group;
 
     private Long textMessageId;
+    private Long imageMessageId;
+    private Long recapMessageId;
+    private Long bTextMessageId;
     private Long transactionCardMessageId;
     private Long myPostCardMessageId;
     private Long myCommunityPostId;
@@ -105,6 +112,14 @@ class WithdrawalIntegrationTest {
     private Long bChoicePostId;
     private Long choiceProductId;
     private Long myCommentOnBPostId;
+    private Long myRepliedCommentOnBPostId;
+    private Long bReplyOnMyShouldIBuyCommentId;
+    private Long bCommentOnMyCommunityPostId;
+    private Long myLoneCommunityCommentId;
+    private Long myRepliedCommunityCommentId;
+    private Long bReplyOnMyCommunityCommentId;
+    private Long bCommunityCommentId;
+    private Long myReplyOnBCommunityCommentId;
 
     @BeforeEach
     void setUp() {
@@ -121,6 +136,9 @@ class WithdrawalIntegrationTest {
         persist(GroupMember.create(group, a));
         persist(GroupMember.create(group, b));
         textMessageId = persist(ChatMessage.text(group, a, "안녕")).getId();
+        imageMessageId = persist(ChatMessage.image(group, a, "https://cdn.example.com/chat/1/x.png")).getId();
+        recapMessageId = persist(ChatMessage.shareMonthlyRecap(group, a, YearMonth.of(2026, 11), 52000L)).getId();
+        bTextMessageId = persist(ChatMessage.text(group, b, "남는 말")).getId();
 
         // A 의 가계부 + 소비 공유 카드
         TransactionCategory category = persist(TransactionCategory.createCustom(a, "간식", "snack", TransactionType.EXPENSE, 99));
@@ -163,17 +181,42 @@ class WithdrawalIntegrationTest {
         a = em.find(Member.class, a.getId());
         b = em.find(Member.class, b.getId());
         persist(ShouldIBuyComment.create(myPost, null, b, "사세요", CommentVisibility.ALL, null, null, null));
-        myCommentOnBPostId = persist(ShouldIBuyComment.create(em.find(ShouldIBuyPost.class, bBuyOrNotPostId), null, a,
-                "사지 마요", CommentVisibility.ALL, null, null, null)).getId();
+        ShouldIBuyPost bPostForComments = em.find(ShouldIBuyPost.class, bBuyOrNotPostId);
+        myCommentOnBPostId = persist(ShouldIBuyComment.create(bPostForComments, null, a,
+                "사지 마요", CommentVisibility.ALL, null, null, List.of("https://cdn.example.com/comment/1/c.png"))).getId();
+        ShouldIBuyComment myRepliedComment = persist(ShouldIBuyComment.create(bPostForComments, null, a,
+                "답글 받을 댓글", CommentVisibility.ALL, null, null, null));
+        myRepliedCommentOnBPostId = myRepliedComment.getId();
+        bReplyOnMyShouldIBuyCommentId = persist(ShouldIBuyComment.create(bPostForComments, myRepliedComment, b,
+                "B 의 답글", CommentVisibility.ALL, null, null, null)).getId();
 
         // 커뮤니티: A 의 글, B 글에 A 의 댓글 · 북마크, 신고 · 의견
-        myCommunityPostId = persist(CommunityPost.create(a, CommunityTopic.SAVING_TIP, "A 의 팁", "아껴요", List.of())).getId();
+        CommunityPost myCommunityPost = persist(CommunityPost.create(a, CommunityTopic.SAVING_TIP, "A 의 팁", "아껴요",
+                List.of("https://cdn.example.com/community/1/p.png")));
+        myCommunityPostId = myCommunityPost.getId();
+        CommunityComment bCommentOnMine = persist(CommunityComment.create(myCommunityPost, null, b, "좋은 팁", List.of()));
+        bCommentOnMyCommunityPostId = bCommentOnMine.getId();
+        persist(CommunityComment.create(myCommunityPost, bCommentOnMine, a, "고마워요", List.of()));
+        persist(CommunityBookmark.create(b, myCommunityPost));
+
         CommunityPost bPost = persist(CommunityPost.create(b, CommunityTopic.QUESTION, "B 의 질문", "어떻게?", List.of()));
         bCommunityPostId = bPost.getId();
-        persist(CommunityComment.create(bPost, null, a, "이렇게요", List.of()));
+        myLoneCommunityCommentId = persist(CommunityComment.create(bPost, null, a, "이렇게요",
+                List.of("https://cdn.example.com/community/1/c.png"))).getId();
+        CommunityComment myReplied = persist(CommunityComment.create(bPost, null, a, "답글 받을 댓글", List.of()));
+        myRepliedCommunityCommentId = myReplied.getId();
+        bReplyOnMyCommunityCommentId = persist(CommunityComment.create(bPost, myReplied, b, "B 의 답글", List.of()))
+                .getId();
+        CommunityComment bComment = persist(CommunityComment.create(bPost, null, b, "B 의 댓글", List.of()));
+        bCommunityCommentId = bComment.getId();
+        myReplyOnBCommunityCommentId = persist(CommunityComment.create(bPost, bComment, a, "A 의 답글", List.of()))
+                .getId();
         persist(CommunityBookmark.create(a, bPost));
         persist(Report.create(a, ReportTargetType.COMMUNITY_POST, bCommunityPostId, ReportReason.SPAM));
+        persist(Report.create(b, ReportTargetType.COMMUNITY_POST, myCommunityPostId, ReportReason.SPAM));
         persist(Feedback.create(a, FeedbackType.FEATURE, "좋아요"));
+        persist(TermsAgreement.agree(a.getId(), true, LocalDateTime.now()));
+        persist(TermsAgreement.agree(b.getId(), false, LocalDateTime.now()));
         em.flush();
         em.clear();
     }
@@ -206,13 +249,14 @@ class WithdrawalIntegrationTest {
         assertThat(count("select count(*) from chat_message_transaction where message_id = ?", transactionCardMessageId))
                 .isZero();
 
-        // 남는 것: 커뮤니티 글 · 댓글, 다른 사람 살까말까에 단 댓글, 채팅, 신고, 의견
-        assertThat(count("select count(*) from community_post where author_id = ?", id)).isEqualTo(1);
-        assertThat(count("select count(*) from community_comment where member_id = ?", id)).isEqualTo(1);
-        assertThat(count("select count(*) from should_i_buy_comment where id = ?", myCommentOnBPostId)).isEqualTo(1);
-        assertThat(count("select count(*) from chat_message where sender_id = ?", id)).isGreaterThanOrEqualTo(3);
-        assertThat(count("select count(*) from report where reporter_id = ?", id)).isEqualTo(1);
+        // 내가 한 신고 · 약관 동의도 지워진다 (남이 한 신고 · 약관 동의, 내 의견은 남는다)
+        assertThat(count("select count(*) from report where reporter_id = ?", id)).isZero();
+        assertThat(count("select count(*) from report where reporter_id = ?", b.getId())).isEqualTo(1);
+        assertThat(count("select count(*) from terms_agreement where member_id = ?", id)).isZero();
+        assertThat(count("select count(*) from terms_agreement where member_id = ?", b.getId())).isEqualTo(1);
         assertThat(count("select count(*) from feedback where member_id = ?", id)).isEqualTo(1);
+        // 채팅 행은 남는다 (내용은 비운다)
+        assertThat(count("select count(*) from chat_message where sender_id = ?", id)).isGreaterThanOrEqualTo(5);
 
         Member withdrawn = memberRepository.findById(id).orElseThrow();
         assertThat(withdrawn.isWithdrawn()).isTrue();
@@ -235,34 +279,135 @@ class WithdrawalIntegrationTest {
     }
 
     @Test
-    void 커뮤니티_글_댓글_채팅_작성자는_탈퇴한_뭉치로_보인다() throws Exception {
+    void 내_커뮤니티_글은_달린_댓글_사진_북마크와_함께_지워진다() throws Exception {
         withdrawA();
 
+        assertThat(count("select count(*) from community_post where author_id = ?", a.getId())).isZero();
+        assertThat(count("select count(*) from community_post_image where post_id = ?", myCommunityPostId)).isZero();
+        assertThat(count("select count(*) from community_comment where post_id = ?", myCommunityPostId)).isZero();
+        assertThat(count("select count(*) from community_comment where id = ?", bCommentOnMyCommunityPostId)).isZero();
+        assertThat(count("select count(*) from community_bookmark where post_id = ?", myCommunityPostId)).isZero();
         mockMvc.perform(authB(get("/api/v1/community/posts/" + myCommunityPostId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.author.communityNickname").value(Member.WITHDRAWN_NICKNAME))
-                .andExpect(jsonPath("$.data.author.profileImageUrl").value(nullValue()));
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 남의_커뮤니티_글에_단_내_댓글은_지워지고_남의_답글은_삭제된_댓글_아래_남는다() throws Exception {
+        withdrawA();
+
+        // 답글 없는 내 댓글 · 내 답글은 물리 삭제, 사진도 삭제
+        assertThat(count("select count(*) from community_comment where id = ?", myLoneCommunityCommentId)).isZero();
+        assertThat(count("select count(*) from community_comment where id = ?", myReplyOnBCommunityCommentId)).isZero();
+        assertThat(count("select count(*) from community_comment_image where comment_id = ?", myLoneCommunityCommentId))
+                .isZero();
+        // 남의 답글이 달린 내 댓글은 내용을 비운 soft delete, 남의 답글은 그대로
+        assertThat(jdbcTemplate.queryForMap("select content, deleted_at from community_comment where id = ?",
+                myRepliedCommunityCommentId))
+                .satisfies(row -> {
+                    assertThat(row.get("CONTENT")).isNull();
+                    assertThat(row.get("DELETED_AT")).isNotNull();
+                });
+        assertThat(count("select count(*) from community_comment where id = ? and deleted_at is null",
+                bReplyOnMyCommunityCommentId)).isEqualTo(1);
+
         mockMvc.perform(authB(get("/api/v1/community/posts/" + bCommunityPostId + "/comments")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.comments[0].author.communityNickname").value(Member.WITHDRAWN_NICKNAME))
-                .andExpect(jsonPath("$.data.comments[0].author.profileImageUrl").value(nullValue()));
+                .andExpect(jsonPath("$.data.comments", hasSize(2)))
+                .andExpect(jsonPath("$.data.comments[0].id").value(myRepliedCommunityCommentId))
+                .andExpect(jsonPath("$.data.comments[0].isDeleted").value(true))
+                .andExpect(jsonPath("$.data.comments[0].content").value(nullValue()))
+                .andExpect(jsonPath("$.data.comments[0].replies[0].id").value(bReplyOnMyCommunityCommentId))
+                .andExpect(jsonPath("$.data.comments[1].id").value(bCommunityCommentId))
+                .andExpect(jsonPath("$.data.comments[1].replies", empty()));
+    }
+
+    @Test
+    void 남의_살까말까에_단_내_댓글은_지워지고_남의_답글_행은_남는다() throws Exception {
+        withdrawA();
+
+        assertThat(count("select count(*) from should_i_buy_comment where id = ?", myCommentOnBPostId)).isZero();
+        assertThat(count("select count(*) from should_i_buy_comment_image where comment_id = ?", myCommentOnBPostId))
+                .isZero();
+        assertThat(jdbcTemplate.queryForMap("select content, deleted_at from should_i_buy_comment where id = ?",
+                myRepliedCommentOnBPostId))
+                .satisfies(row -> {
+                    assertThat(row.get("CONTENT")).isNull();
+                    assertThat(row.get("DELETED_AT")).isNotNull();
+                });
+        assertThat(count("select count(*) from should_i_buy_comment where id = ? and deleted_at is null",
+                bReplyOnMyShouldIBuyCommentId)).isEqualTo(1);
+        // 기존 삭제와 같이 부모가 지워진 답글은 목록에서 빠진다
         mockMvc.perform(authB(get("/api/v1/should-i-buys/" + bBuyOrNotPostId + "/comments")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.comments[?(@.id == " + myCommentOnBPostId + ")].author.nickname")
-                        .value(contains(Member.WITHDRAWN_NICKNAME)));
+                .andExpect(jsonPath("$.data.comments", empty()));
+    }
 
+    @Test
+    void 채팅_글_사진_결산은_비워서_삭제된_메시지로_보이고_시스템_메시지와_카드는_남는다() throws Exception {
+        withdrawA();
+
+        assertThat(jdbcTemplate.queryForMap("select content, image_url, recap_month, recap_saved_amount from chat_message"
+                + " where id = ?", textMessageId).values()).containsOnlyNulls();
+        assertThat(jdbcTemplate.queryForMap("select content, image_url from chat_message where id = ?", imageMessageId)
+                .values()).containsOnlyNulls();
+        assertThat(jdbcTemplate.queryForMap("select recap_month, recap_saved_amount from chat_message where id = ?",
+                recapMessageId).values()).containsOnlyNulls();
+        assertThat(jdbcTemplate.queryForObject("select content from chat_message where id = ?", String.class,
+                bTextMessageId)).isEqualTo("남는 말");
+
+        String byId = "$.data.messages[?(@.id == %d)]";
         mockMvc.perform(authB(get("/api/v1/groups/" + group.getId() + "/messages")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.messages[?(@.id == " + textMessageId + ")].sender.nickname")
+                .andExpect(jsonPath(byId.formatted(textMessageId) + ".deleted").value(contains(true)))
+                .andExpect(jsonPath(byId.formatted(textMessageId) + ".content").value(contains(nullValue())))
+                .andExpect(jsonPath(byId.formatted(textMessageId) + ".sender.nickname")
                         .value(contains(Member.WITHDRAWN_NICKNAME)))
-                .andExpect(jsonPath("$.data.messages[?(@.id == " + textMessageId + ")].sender.profileImageUrl")
+                .andExpect(jsonPath(byId.formatted(textMessageId) + ".sender.profileImageUrl")
                         .value(contains(nullValue())))
-                .andExpect(jsonPath("$.data.messages[?(@.id == " + textMessageId + ")].content").value(contains("안녕")))
+                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".deleted").value(contains(true)))
+                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".imageUrl").value(contains(nullValue())))
+                .andExpect(jsonPath(byId.formatted(recapMessageId) + ".deleted").value(contains(true)))
+                .andExpect(jsonPath(byId.formatted(recapMessageId) + ".monthlyRecap").value(contains(nullValue())))
+                .andExpect(jsonPath(byId.formatted(bTextMessageId) + ".deleted").value(contains(false)))
+                .andExpect(jsonPath(byId.formatted(bTextMessageId) + ".content").value(contains("남는 말")))
+                // 시스템 메시지(퇴장)는 그대로, 이름만 탈퇴한 뭉치
+                .andExpect(jsonPath("$.data.messages[?(@.type == 'MEMBER_LEFT')].system.nickname")
+                        .value(contains(Member.WITHDRAWN_NICKNAME)))
+                .andExpect(jsonPath("$.data.messages[?(@.type == 'MEMBER_LEFT')].deleted").value(contains(false)))
                 // 지워진 내역 · 살까말까를 담은 카드는 삭제된 카드로 보인다
-                .andExpect(jsonPath("$.data.messages[?(@.id == " + transactionCardMessageId + ")].transactionCard.deleted")
+                .andExpect(jsonPath(byId.formatted(transactionCardMessageId) + ".transactionCard.deleted")
                         .value(contains(true)))
-                .andExpect(jsonPath("$.data.messages[?(@.id == " + myPostCardMessageId + ")].shouldIBuy.deleted")
+                .andExpect(jsonPath(byId.formatted(myPostCardMessageId) + ".shouldIBuy.deleted")
                         .value(contains(true)));
+    }
+
+    @Test
+    void 서랍_소비내역과_어제의_소비왕에_탈퇴한_회원이_나오지_않는다() throws Exception {
+        LocalDate yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1);
+        persist(DailySummary.create(em.find(Member.class, a.getId()), yesterday));
+        persist(DailySummary.create(em.find(Member.class, b.getId()), yesterday));
+        em.flush();
+        jdbcTemplate.update("update daily_summary set expense = 10000 where date = ?", yesterday);
+        jdbcTemplate.update("update group_member set joined_at = ? where group_id = ?",
+                yesterday.minusDays(1).atStartOfDay(), group.getId());
+        em.clear();
+        String daily = "/api/v1/groups/" + group.getId() + "/daily-expenses?from=" + yesterday + "&to=" + yesterday;
+        String ranking = "/api/v1/groups/" + group.getId() + "/expense-ranking/yesterday";
+        mockMvc.perform(authB(get(daily)))
+                .andExpect(jsonPath("$.data[0].members[?(@.memberId == " + a.getId() + ")]", hasSize(1)));
+        mockMvc.perform(authB(get(ranking)))
+                .andExpect(jsonPath("$.data.rankings[?(@.memberId == " + a.getId() + ")]", hasSize(1)));
+
+        withdrawA();
+
+        mockMvc.perform(authB(get(daily)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].members[?(@.memberId == " + a.getId() + ")]", empty()))
+                .andExpect(jsonPath("$.data[0].members[?(@.memberId == " + b.getId() + ")]", hasSize(1)));
+        mockMvc.perform(authB(get(ranking)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rankings[?(@.memberId == " + a.getId() + ")]", empty()))
+                .andExpect(jsonPath("$.data.rankings[?(@.memberId == " + b.getId() + ")]", hasSize(1)));
     }
 
     @Test

@@ -30,7 +30,7 @@ class LocalDateTimeJsonFormatTest {
 
     @Test
     void 웹소켓_메시지의_시각은_소수점_없이_오프셋을_붙여_나간다() {
-        ChatMessageResponse message = new ChatMessageResponse(1L, MessageType.TEXT, null, false, "안녕", null, null,
+        ChatMessageResponse message = new ChatMessageResponse(1L, MessageType.TEXT, null, false, false, "안녕", null, null,
                 null, null, null, LocalDateTime.of(2026, 12, 20, 10, 15, 30, 123_456_789));
 
         String json = objectMapper.writeValueAsString(new ChatSocketMessage(ChatEventType.MESSAGE, 1L, message));

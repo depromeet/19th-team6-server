@@ -101,7 +101,7 @@ class ChatControllerTest {
 
     @Test
     void 응답_시각은_소수점_없이_초까지_나간다() throws Exception {
-        ChatMessageResponse message = new ChatMessageResponse(120L, MessageType.TEXT, null, false, "안녕", null, null,
+        ChatMessageResponse message = new ChatMessageResponse(120L, MessageType.TEXT, null, false, false, "안녕", null, null,
                 null, null, null, LocalDateTime.of(2026, 12, 20, 10, 15, 0, 987_654_321));
         given(chatMessageService.getMessages(eq(1L), eq(MEMBER_ID), any(), any(), eq(50)))
                 .willReturn(new ChatMessageListResponse(List.of(message), false));
