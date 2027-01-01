@@ -158,8 +158,8 @@ class MemberControllerTest {
 
     @Test
     void 온보딩_닉네임_규칙을_어기면_400() throws Exception {
-        // 10자 초과, 특수문자, 자음만, 공백(가운데 · 앞뒤 · 공백만), 빈 값, 이모지
-        for (String nickname : List.of("열한글자닉네임입니다요", "abcdefghijk", "뭉치!", "moong_chi", "ㄱㄴㄷ", "ㅏㅏ",
+        // 10자 초과(자음 포함), 특수문자, 자음 + 특수문자, 공백(가운데 · 앞뒤 · 공백만), 빈 값, 이모지
+        for (String nickname : List.of("열한글자닉네임입니다요", "abcdefghijk", "ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ", "뭉치!", "moong_chi", "ㄱㄴㄷ!", "ㅋ ㅋ",
                 "뭉 치", " 뭉치", "뭉치 ", " ", "", "😀")) {
             mockMvc.perform(auth(post(ONBOARDING_URL)).content(onboardingBody(nickname, true, true, true, "false")))
                     .andExpect(status().isBadRequest())
@@ -172,11 +172,11 @@ class MemberControllerTest {
     }
 
     @Test
-    void 온보딩_닉네임은_한글_영어_숫자_1자에서_10자까지_허용한다() throws Exception {
+    void 온보딩_닉네임은_한글_자음_모음_영어_숫자_1자에서_10자까지_허용한다() throws Exception {
         given(memberService.completeOnboarding(eq(MEMBER_ID), any()))
                 .willReturn(new MyInfoResponse(MEMBER_ID, "뭉", null, null, Provider.KAKAO, true, false));
 
-        for (String nickname : List.of("뭉", "a", "1", "뭉치Moong10", "열글자닉네임입니다요")) {
+        for (String nickname : List.of("뭉", "a", "1", "ㄱ", "ㅏ", "ㅋㅋㅋ", "ㅠㅠ", "뭉치ㅋㅋ", "ㄱㅏMoong1", "뭉치Moong10", "열글자닉네임입니다요", "ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ")) {
             mockMvc.perform(auth(post(ONBOARDING_URL)).content(onboardingBody(nickname, true, true, true, "false")))
                     .andExpect(status().isOk());
         }
@@ -214,9 +214,21 @@ class MemberControllerTest {
     }
 
     @Test
+    void 프로필_닉네임은_한글_자음_모음을_허용한다() throws Exception {
+        given(memberService.updateProfile(eq(MEMBER_ID), any()))
+                .willReturn(new MyInfoResponse(MEMBER_ID, "ㅋㅋ", null, null, Provider.KAKAO, true, false));
+
+        for (String nickname : List.of("ㄱ", "ㅏ", "ㅋㅋㅋ", "뭉치ㅠㅠ", "ㄱㅏMoong1")) {
+            mockMvc.perform(auth(patch("/api/v1/members/me/profile"))
+                            .content("{\"nickname\":\"" + nickname + "\"}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void 프로필_닉네임_규칙을_어기면_400() throws Exception {
-        // 10자 초과, 특수문자, 자음만, 공백(가운데 · 앞뒤 · 공백만), 빈 값, 이모지
-        for (String nickname : List.of("열한글자닉네임입니다요", "abcdefghijk", "뭉치!", "moong_chi", "ㄱㄴㄷ", "ㅏㅏ",
+        // 10자 초과(자음 포함), 특수문자, 자음 + 특수문자, 공백(가운데 · 앞뒤 · 공백만), 빈 값, 이모지
+        for (String nickname : List.of("열한글자닉네임입니다요", "abcdefghijk", "ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ", "뭉치!", "moong_chi", "ㄱㄴㄷ!", "ㅋ ㅋ",
                 "뭉 치", " 뭉치", "뭉치 ", " ", "", "😀")) {
             mockMvc.perform(auth(patch("/api/v1/members/me/profile"))
                             .content("{\"nickname\":\"" + nickname + "\"}"))
@@ -303,8 +315,19 @@ class MemberControllerTest {
     }
 
     @Test
+    void 커뮤니티_닉네임은_한글_자음_모음을_허용한다() throws Exception {
+        given(memberService.updateCommunityProfile(eq(MEMBER_ID), any()))
+                .willReturn(new CommunityProfileResponse("ㅋㅋ"));
+
+        for (String nickname : List.of("ㄱ", "ㅏ", "ㅋㅋㅋ", "절약왕ㅋㅋ", "ㄱㅏMoong1")) {
+            mockMvc.perform(auth(patch(URL)).content("{\"communityNickname\":\"" + nickname + "\"}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void 닉네임_형식이_틀리면_400() throws Exception {
-        for (String nickname : List.of("", "절약 왕", "열한글자닉네임입니다요", "abc!", "ㄱㄴㄷ", "😀")) {
+        for (String nickname : List.of("", "절약 왕", "열한글자닉네임입니다요", "abc!", "ㄱㄴ!", "ㅋ ㅋ", "😀")) {
             mockMvc.perform(auth(patch(URL)).content("{\"communityNickname\":\"" + nickname + "\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("C001"));
