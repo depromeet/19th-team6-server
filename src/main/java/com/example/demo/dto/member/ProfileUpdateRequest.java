@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 
 /** 기존 회원의 닉네임(카카오 닉네임, "사용자1234")은 규칙에 안 맞아도 그대로 두고, 수정할 때만 검사한다. */
 public record ProfileUpdateRequest(
-        @Schema(description = "닉네임 (1~10자, 한글 · 영어 · 숫자, 공백 불가)", example = "뭉치")
+        @Schema(description = "닉네임 (1~10자, 한글(자음 · 모음 포함) · 영어 · 숫자, 공백 · 특수문자 불가)", example = "뭉치")
         @NotNull(message = NicknameRules.REQUIRED_MESSAGE)
         @Pattern(regexp = NicknameRules.PATTERN, message = NicknameRules.PATTERN_MESSAGE)
         String nickname,

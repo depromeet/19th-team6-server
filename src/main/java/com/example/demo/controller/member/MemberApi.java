@@ -34,7 +34,7 @@ public interface MemberApi {
     @Operation(summary = "온보딩 (약관 동의 + 닉네임 설정)", description = """
             로그인 응답의 isNewMember 가 true 면 약관 동의 · 이름 입력 화면을 보여 주고 이 API 를 호출한 뒤 홈으로 이동합니다.
             온보딩을 끝내기 전에는 앱을 껐다 켜서 다시 로그인해도 isNewMember 가 true 입니다.
-            닉네임: 1~10자, 한글 · 영어 · 숫자만, 공백 불가 (프로필 수정과 같은 규칙).
+            닉네임: 1~10자, 한글(자음 · 모음 포함) · 영어 · 숫자만, 공백 · 특수문자 불가 (프로필 수정과 같은 규칙).
             agreeAge14 · agreeTerms 는 true 여야 하고, agreePrivacy · agreeMarketing 은 선택입니다 (생략하면 false).
             응답은 내 정보 조회와 같습니다.
             """)
@@ -48,7 +48,7 @@ public interface MemberApi {
     ApiResponse<MyInfoResponse> completeOnboarding(Long memberId, OnboardingRequest request);
 
     @Operation(summary = "프로필 수정", description = """
-            닉네임: 1~10자, 한글 · 영어 · 숫자만, 공백 불가 (중복 허용). 기존 닉네임은 규칙에 안 맞아도 수정할 때까지 그대로 둡니다.
+            닉네임: 1~10자, 한글(자음 · 모음 포함) · 영어 · 숫자만, 공백 · 특수문자 불가 (중복 허용). 기존 닉네임은 규칙에 안 맞아도 수정할 때까지 그대로 둡니다.
             프로필 사진: 사진 업로드 API(purpose=PROFILE)로 받은 imageUrl. null 이면 기본 이미지로 돌아갑니다.
             """)
     @ApiResponses({
@@ -64,7 +64,7 @@ public interface MemberApi {
     })
     ApiResponse<Void> logout(Long memberId);
 
-    @Operation(summary = "커뮤니티 프로필 설정", description = "커뮤니티 닉네임: 1~10자, 한글 · 영어 · 숫자만, 공백 불가. 다른 회원이 쓰는 닉네임이면 409.")
+    @Operation(summary = "커뮤니티 프로필 설정", description = "커뮤니티 닉네임: 1~10자, 한글(자음 · 모음 포함) · 영어 · 숫자만, 공백 · 특수문자 불가. 다른 회원이 쓰는 닉네임이면 409.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "설정 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 닉네임 형식 오류",
