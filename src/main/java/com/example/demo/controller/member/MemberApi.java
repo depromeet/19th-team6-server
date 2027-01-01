@@ -35,7 +35,7 @@ public interface MemberApi {
             로그인 응답의 isNewMember 가 true 면 약관 동의 · 이름 입력 화면을 보여 주고 이 API 를 호출한 뒤 홈으로 이동합니다.
             온보딩을 끝내기 전에는 앱을 껐다 켜서 다시 로그인해도 isNewMember 가 true 입니다.
             닉네임: 1~10자, 한글 · 영어 · 숫자만, 공백 불가 (프로필 수정과 같은 규칙).
-            agreeAge14 · agreeTerms · agreePrivacy 는 true 여야 하고, agreeMarketing 은 선택입니다 (생략하면 false).
+            agreeAge14 · agreeTerms 는 true 여야 하고, agreePrivacy · agreeMarketing 은 선택입니다 (생략하면 false).
             응답은 내 정보 조회와 같습니다.
             """)
     @ApiResponses({

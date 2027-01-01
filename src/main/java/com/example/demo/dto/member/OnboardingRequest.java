@@ -21,9 +21,7 @@ public record OnboardingRequest(
         @AssertTrue(message = REQUIRED_AGREEMENT_MESSAGE)
         Boolean agreeTerms,
 
-        @Schema(description = "(필수) 개인정보 수집 · 이용 동의", example = "true")
-        @NotNull(message = REQUIRED_AGREEMENT_MESSAGE)
-        @AssertTrue(message = REQUIRED_AGREEMENT_MESSAGE)
+        @Schema(description = "(선택) 개인정보 수집 · 이용 동의. 생략하거나 null 이면 false", nullable = true, example = "true")
         Boolean agreePrivacy,
 
         @Schema(description = "(선택) 마케팅 정보 수신 동의. 생략하거나 null 이면 false", nullable = true, example = "false")

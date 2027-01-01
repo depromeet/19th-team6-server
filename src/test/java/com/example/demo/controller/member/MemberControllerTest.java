@@ -128,17 +128,32 @@ class MemberControllerTest {
         for (String body : List.of(
                 onboardingBody("뭉치", false, true, true, "true"),
                 onboardingBody("뭉치", true, false, true, "true"),
-                onboardingBody("뭉치", true, true, false, "true"),
                 // 필수 항목 null · 누락
                 "{\"nickname\":\"뭉치\",\"agreeAge14\":null,\"agreeTerms\":true,\"agreePrivacy\":true}",
                 "{\"nickname\":\"뭉치\",\"agreeTerms\":true,\"agreePrivacy\":true}",
-                "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreePrivacy\":true}",
-                "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreeTerms\":true}")) {
+                "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreePrivacy\":true}")) {
             mockMvc.perform(auth(post(ONBOARDING_URL)).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("C001"));
         }
         verifyNoInteractions(memberService);
+    }
+
+    @Test
+    void 온보딩_개인정보_동의는_생략하거나_null이거나_false여도_된다() throws Exception {
+        given(memberService.completeOnboarding(eq(MEMBER_ID), any()))
+                .willReturn(new MyInfoResponse(MEMBER_ID, "뭉치", null, null, Provider.KAKAO, true, false));
+
+        mockMvc.perform(auth(post(ONBOARDING_URL)).content(
+                        "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreeTerms\":true}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(auth(post(ONBOARDING_URL)).content(
+                        "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreeTerms\":true,\"agreePrivacy\":null}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(auth(post(ONBOARDING_URL)).content(onboardingBody("뭉치", true, true, false, "false")))
+                .andExpect(status().isOk());
+
+        verify(memberService, times(3)).completeOnboarding(eq(MEMBER_ID), any());
     }
 
     @Test
