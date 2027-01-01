@@ -3,6 +3,7 @@ package com.example.demo.dto.transaction;
 import com.example.demo.entity.transaction.FavoriteTransaction;
 import com.example.demo.entity.transaction.TransactionCategory;
 import com.example.demo.entity.transaction.TransactionType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public record FavoriteResponse(
         Long id,
@@ -10,6 +11,8 @@ public record FavoriteResponse(
         Long categoryId,
         String categoryName,
         String categoryIconKey,
+        @Schema(description = "기본 카테고리 여부 (true 면 수정/삭제 불가)")
+        boolean categoryIsDefault,
         String content,
         int amount
 ) {
@@ -17,6 +20,6 @@ public record FavoriteResponse(
     public static FavoriteResponse from(FavoriteTransaction favorite) {
         TransactionCategory category = favorite.getCategory();
         return new FavoriteResponse(favorite.getId(), category.getType(), category.getId(), category.getName(),
-                category.getIconKey(), favorite.getContent(), favorite.getAmount());
+                category.getIconKey(), category.isDefault(), favorite.getContent(), favorite.getAmount());
     }
 }

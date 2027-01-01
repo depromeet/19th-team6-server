@@ -13,6 +13,8 @@ public record TransactionResponse(
         Long categoryId,
         String categoryName,
         String categoryIconKey,
+        @Schema(description = "기본 카테고리 여부 (true 면 수정/삭제 불가)")
+        boolean categoryIsDefault,
         String content,
         int amount,
         LocalDate date,
@@ -28,7 +30,7 @@ public record TransactionResponse(
     public static TransactionResponse from(Transaction transaction, List<SharedGroupResponse> sharedGroups) {
         TransactionCategory category = transaction.getCategory();
         return new TransactionResponse(transaction.getId(), transaction.getType(), category.getId(),
-                category.getName(), category.getIconKey(), transaction.getContent(), transaction.getAmount(),
-                transaction.getDate(), sharedGroups);
+                category.getName(), category.getIconKey(), category.isDefault(), transaction.getContent(),
+                transaction.getAmount(), transaction.getDate(), sharedGroups);
     }
 }
