@@ -158,7 +158,7 @@ class OnboardingIntegrationTest {
         LoginResponse login = memberAuthService.loginOrSignUp(KAKAO);
 
         mockMvc.perform(auth(post(ONBOARDING_URL), login).content(
-                        "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreeTerms\":true,\"agreePrivacy\":false}"))
+                        "{\"nickname\":\"뭉치\",\"agreeAge14\":true,\"agreeTerms\":false}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("C001"));
         flushAndClear();
