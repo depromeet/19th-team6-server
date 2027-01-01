@@ -47,7 +47,7 @@ class CommunityCommentControllerTest {
     private static final long MEMBER_ID = 7L;
     private static final LocalDateTime AT = LocalDateTime.of(2026, 12, 27, 12, 0);
     private static final CommunityCommentResponse REPLY = new CommunityCommentResponse(101L,
-            new CommunityAuthorResponse(8L, "작성자", null), true, false, false, false, "답글", List.of(), AT, List.of());
+            new CommunityAuthorResponse(8L, "작성자", null), true, false, false, false, false, "답글", List.of(), AT, List.of());
 
     @Autowired
     private MockMvc mockMvc;

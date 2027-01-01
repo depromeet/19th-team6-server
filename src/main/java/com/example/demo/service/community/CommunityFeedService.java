@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 페이지 크기와 상관없이 쿼리 수가 일정하다 (글 / 살까말까 각 1번 + 조립 각 2번).
  * <p>
  * 신고가 {@link ReportVisibility#HIDE_THRESHOLD} 건 이상 쌓인 글 · 살까말까는 작성자 본인이 아니면 목록에서 빠진다.
+ * 내가 차단한 사람의 글 · 살까말까도 피드 · 검색 · 북마크 · 내가 댓글 단 글에서 빠진다 (목록 쿼리에서 바로 거른다).
  */
 @Service
 @RequiredArgsConstructor
@@ -73,7 +74,7 @@ public class CommunityFeedService {
             List<CommunityPost> posts = postRepository.findFeedPage(viewerId, ReportVisibility.HIDE_THRESHOLD,
                     topic != null,
                     topic != null ? topic : CommunityTopic.FREE, after.createdAt(), after.postIdLimit(), page);
-            assembler.toPostSummaries(posts).forEach(post -> entries.add(new FeedEntry(post.createdAt(),
+            assembler.toPostSummaries(posts, viewerId).forEach(post -> entries.add(new FeedEntry(post.createdAt(),
                     CommunityFeedItemType.POST, post.id(), CommunityFeedItemResponse.of(post))));
         }
         if (tab.includesShouldIBuys()) {
@@ -82,7 +83,7 @@ public class CommunityFeedService {
                     ReportVisibility.HIDE_THRESHOLD, type != null,
                     type != null ? type : ShouldIBuyType.BUY_OR_NOT, after.createdAt(), after.shouldIBuyIdLimit(),
                     page);
-            for (CommunityShouldIBuySummaryResponse post : assembler.toShouldIBuySummaries(posts, now())) {
+            for (CommunityShouldIBuySummaryResponse post : assembler.toShouldIBuySummaries(posts, viewerId, now())) {
                 entries.add(new FeedEntry(post.createdAt(), CommunityFeedItemType.SHOULD_I_BUY, post.id(),
                         CommunityFeedItemResponse.of(post)));
             }
@@ -108,13 +109,13 @@ public class CommunityFeedService {
         CommunityCursor after = CommunityCursor.decode(cursor);
         String pattern = "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
         return postPage(postRepository.searchPage(viewerId, ReportVisibility.HIDE_THRESHOLD, pattern,
-                after.createdAt(), after.postIdLimit(), page(size)), size);
+                after.createdAt(), after.postIdLimit(), page(size)), viewerId, size);
     }
 
     public CommunityPostListResponse getMyPosts(Long memberId, String cursor, int size) {
         CommunityCursor after = CommunityCursor.decode(cursor);
         return postPage(postRepository.findAuthorPage(memberId, after.createdAt(), after.postIdLimit(), page(size)),
-                size);
+                memberId, size);
     }
 
     /** 북마크한 순 (최신순). 커서는 북마크의 (createdAt, id). */
@@ -131,7 +132,7 @@ public class CommunityFeedService {
             nextCursor = CommunityCursor.encode(last.getCreatedAt(), CommunityFeedItemType.POST, last.getId());
         }
         List<CommunityPostSummaryResponse> posts = assembler.toPostSummaries(
-                items.stream().map(CommunityBookmark::getPost).toList());
+                items.stream().map(CommunityBookmark::getPost).toList(), memberId);
         return new CommunityPostListResponse(posts, hasNext, nextCursor);
     }
 
@@ -151,10 +152,10 @@ public class CommunityFeedService {
                         items.stream().map(CommentedPostRow::postId).toList()).stream()
                 .collect(Collectors.toMap(CommunityPost::getId, Function.identity()));
         List<CommunityPost> ordered = items.stream().map(row -> posts.get(row.postId())).toList();
-        return new CommunityPostListResponse(assembler.toPostSummaries(ordered), hasNext, nextCursor);
+        return new CommunityPostListResponse(assembler.toPostSummaries(ordered, memberId), hasNext, nextCursor);
     }
 
-    private CommunityPostListResponse postPage(List<CommunityPost> posts, int size) {
+    private CommunityPostListResponse postPage(List<CommunityPost> posts, Long viewerId, int size) {
         boolean hasNext = posts.size() > size;
         List<CommunityPost> items = hasNext ? posts.subList(0, size) : posts;
         String nextCursor = null;
@@ -162,7 +163,7 @@ public class CommunityFeedService {
             CommunityPost last = items.get(items.size() - 1);
             nextCursor = CommunityCursor.encode(last.getCreatedAt(), CommunityFeedItemType.POST, last.getId());
         }
-        return new CommunityPostListResponse(assembler.toPostSummaries(items), hasNext, nextCursor);
+        return new CommunityPostListResponse(assembler.toPostSummaries(items, viewerId), hasNext, nextCursor);
     }
 
     /** size+1 개를 읽는다. */

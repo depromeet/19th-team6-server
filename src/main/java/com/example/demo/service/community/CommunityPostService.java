@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  *     <li>작성은 커뮤니티 닉네임을 설정한 회원만 (없으면 409 P003, 앱이 닉네임 설정 화면으로 보낸다).</li>
  *     <li>수정 · 삭제는 작성자만 (403 P002). 삭제는 soft delete 이고, 삭제된 글은 404 다.</li>
  *     <li>북마크 추가 · 해제는 멱등이다.</li>
- *     <li>신고가 쌓여 숨겨진 글은 작성자 본인이 아니면 상세 · 북마크가 404 다.</li>
+ *     <li>신고가 쌓여 숨겨진 글, 내가 차단한 사람의 글은 작성자 본인이 아니면 상세 · 북마크가 404 다.</li>
  * </ul>
  */
 @Service
@@ -105,7 +105,7 @@ public class CommunityPostService {
                 post.getTitle(),
                 post.getContent(),
                 post.imageUrls(),
-                assembler.commentCount(post.getId()),
+                assembler.commentCount(post.getId(), memberId),
                 bookmarkRepository.existsByMemberIdAndPostId(memberId, post.getId()),
                 post.getCreatedAt());
     }

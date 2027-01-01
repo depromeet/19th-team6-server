@@ -18,6 +18,7 @@ public interface ShouldIBuyCommentApi {
             오래된 순이고, 답글은 부모 댓글의 replies 안에 있습니다.
             MEMBERS_ONLY 댓글을 볼 수 없는 사람에게는 isPrivate=true 로 작성자 · 그룹 · 투표 · 내용 · 사진을 비우고, 그 답글도 똑같이 가립니다.
             commentCount 는 답글 포함, 삭제 제외, 가려진 댓글 포함입니다.
+            커뮤니티 사용자로 볼 때 내가 차단한 사람의 댓글은 답글이 있으면 blocked=true 자리표시, 없으면 빠지고 commentCount 에서도 빠집니다 (그룹 멤버로 볼 때는 그대로).
             """)
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),

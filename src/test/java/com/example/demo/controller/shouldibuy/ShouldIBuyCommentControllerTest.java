@@ -46,7 +46,7 @@ class ShouldIBuyCommentControllerTest {
 
     private static final long MEMBER_ID = 7L;
     private static final CommentResponse PRIVATE = new CommentResponse(100L, null, false, false, List.of(), null, false,
-            CommentVisibility.MEMBERS_ONLY, true, false, null, List.of(), LocalDateTime.of(2026, 12, 18, 12, 0), List.of());
+            CommentVisibility.MEMBERS_ONLY, true, false, false, null, List.of(), LocalDateTime.of(2026, 12, 18, 12, 0), List.of());
 
     @Autowired
     private MockMvc mockMvc;

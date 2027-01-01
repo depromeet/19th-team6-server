@@ -14,6 +14,7 @@ import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.global.exception.BusinessException;
 import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.repository.community.CommunityCommentRepository;
+import com.example.demo.repository.member.MemberBlockRepository;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.service.report.ReportVisibility;
 import java.time.Clock;
@@ -36,8 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
  *     <li>삭제는 작성자만 (soft delete). 답글이 남아 있으면 "삭제된 댓글" 자리표시로 보이고, 답글이 모두 사라지면 자리표시도 사라진다.</li>
  *     <li>신고가 {@link ReportVisibility#HIDE_THRESHOLD} 건 이상 쌓인 댓글은 작성자 본인이 아니면 숨긴다.
  *         답글이 보이면 자리표시(isHidden)로 남긴다.</li>
+ *     <li>내가 차단한 사람의 댓글은 나에게만 안 보인다. 답글이면 빠지고, 보이는 답글이 달린 댓글이면 자리표시(blocked)로 남긴다.
+ *         차단한 사람의 글은 404 (CommunityPostReader).</li>
  * </ul>
- * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 글 신고 수 / 댓글+작성자 / 사진 / 댓글 신고 / 댓글 수).
+ * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 글 신고 수 · 차단 / 댓글+작성자 / 사진 / 댓글 신고 / 차단 / 댓글 수).
  */
 @Service
 @RequiredArgsConstructor
@@ -49,6 +52,7 @@ public class CommunityCommentService {
     private final CommunityPostReader postReader;
     private final CommunityAssembler assembler;
     private final ReportVisibility reportVisibility;
+    private final MemberBlockRepository blockRepository;
     private final Clock clock;
 
     /** 오래된 순, 답글은 부모의 replies 안에. */
@@ -76,6 +80,7 @@ public class CommunityCommentService {
         for (Long parentId : parentIds) {
             List<CommunityCommentResponse> replies = repliesByParent.getOrDefault(parentId, List.of()).stream()
                     .filter(context::canSee)
+                    .filter(reply -> !context.isBlocked(reply))
                     .map(reply -> context.toResponse(reply, List.of()))
                     .toList();
             CommunityComment parent = topLevel.get(parentId);
@@ -83,13 +88,17 @@ public class CommunityCommentService {
                 if (!replies.isEmpty()) {
                     responses.add(CommunityCommentResponse.deleted(parentId, replies));
                 }
+            } else if (context.isBlocked(parent)) {
+                if (!replies.isEmpty()) {
+                    responses.add(CommunityCommentResponse.blocked(parentId, parent.getCreatedAt(), replies));
+                }
             } else if (context.canSee(parent)) {
                 responses.add(context.toResponse(parent, replies));
             } else if (!replies.isEmpty()) {
                 responses.add(CommunityCommentResponse.hidden(parentId, parent.getCreatedAt(), replies));
             }
         }
-        return new CommunityCommentListResponse(assembler.commentCount(postId), responses);
+        return new CommunityCommentListResponse(assembler.commentCount(postId, viewerId), responses);
     }
 
     /** 댓글 / 답글 작성. 답글의 답글, 다른 글 · 삭제된 댓글에 다는 답글은 400. */
@@ -114,7 +123,8 @@ public class CommunityCommentService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, e.getMessage());
         }
         List<String> imageUrls = comment.getImages().stream().map(CommunityCommentImage::getImageUrl).toList();
-        return new ViewContext(post.getAuthor().getId(), memberId, Map.of(comment.getId(), imageUrls), Set.of())
+        return new ViewContext(post.getAuthor().getId(), memberId, Map.of(comment.getId(), imageUrls), Set.of(),
+                Set.of())
                 .toResponse(comment, List.of());
     }
 
@@ -131,14 +141,16 @@ public class CommunityCommentService {
 
     private ViewContext loadContext(CommunityPost post, List<CommunityComment> comments, Long viewerId) {
         if (comments.isEmpty()) {
-            return new ViewContext(post.getAuthor().getId(), viewerId, Map.of(), Set.of());
+            return new ViewContext(post.getAuthor().getId(), viewerId, Map.of(), Set.of(), Set.of());
         }
         List<Long> commentIds = comments.stream().map(CommunityComment::getId).toList();
         Map<Long, List<String>> images = commentRepository.findImagesByCommentIds(commentIds).stream()
                 .collect(Collectors.groupingBy(image -> image.getComment().getId(),
                         Collectors.mapping(CommunityCommentImage::getImageUrl, Collectors.toList())));
         Set<Long> reported = reportVisibility.reportedIds(ReportTargetType.COMMUNITY_COMMENT, commentIds);
-        return new ViewContext(post.getAuthor().getId(), viewerId, images, reported);
+        Set<Long> writerIds = comments.stream().map(comment -> comment.getMember().getId()).collect(Collectors.toSet());
+        Set<Long> blocked = blockRepository.findBlockedIdsAmong(viewerId, writerIds);
+        return new ViewContext(post.getAuthor().getId(), viewerId, images, reported, blocked);
     }
 
     /** 한 사람(viewer)이 한 글의 댓글을 볼 때 필요한 정보 */
@@ -146,8 +158,14 @@ public class CommunityCommentService {
             Long postAuthorId,
             Long viewerId,
             Map<Long, List<String>> images,
-            Set<Long> reportedIds
+            Set<Long> reportedIds,
+            Set<Long> blockedMemberIds
     ) {
+
+        /** 내가 차단한 사람이 쓴 댓글 */
+        boolean isBlocked(CommunityComment comment) {
+            return blockedMemberIds.contains(comment.getMember().getId());
+        }
 
         /** 신고가 쌓인 댓글은 작성자 본인만 본다. */
         boolean canSee(CommunityComment comment) {
@@ -161,6 +179,7 @@ public class CommunityCommentService {
                     CommunityAuthorResponse.from(comment.getMember()),
                     writerId.equals(postAuthorId),
                     writerId.equals(viewerId),
+                    false,
                     false,
                     false,
                     comment.getContent(),

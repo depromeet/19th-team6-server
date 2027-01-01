@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 커뮤니티 댓글. 답글이 남아 있는 삭제된 댓글(isDeleted)과 신고로 숨겨진 댓글(isHidden)은 자리표시로만 내려가고
+ * 커뮤니티 댓글. 답글이 남아 있는 삭제된 댓글(isDeleted), 신고로 숨겨진 댓글(isHidden), 내가 차단한 사람의 댓글(blocked)은 자리표시로만 내려가고
  * 작성자 · 내용 · 사진을 비운다 (isPostAuthor · isMine 도 false).
  */
 public record CommunityCommentResponse(
@@ -21,6 +21,9 @@ public record CommunityCommentResponse(
         boolean isDeleted,
         @Schema(description = "신고로 숨겨진 댓글 자리표시인지", example = "false")
         boolean isHidden,
+        @Schema(description = "내가 차단한 사람의 댓글 자리표시인지 (\"차단한 유저의 댓글이에요\", 답글이 있을 때만 남음)",
+                example = "false")
+        boolean blocked,
         @Schema(description = "내용 (자리표시거나 사진만 있으면 null)", nullable = true)
         String content,
         @Schema(description = "사진 (자리표시면 빈 목록)")
@@ -32,11 +35,18 @@ public record CommunityCommentResponse(
 ) {
 
     public static CommunityCommentResponse deleted(Long id, List<CommunityCommentResponse> replies) {
-        return new CommunityCommentResponse(id, null, false, false, true, false, null, List.of(), null, replies);
+        return new CommunityCommentResponse(id, null, false, false, true, false, false, null, List.of(), null, replies);
     }
 
     public static CommunityCommentResponse hidden(Long id, LocalDateTime createdAt,
                                                   List<CommunityCommentResponse> replies) {
-        return new CommunityCommentResponse(id, null, false, false, false, true, null, List.of(), createdAt, replies);
+        return new CommunityCommentResponse(id, null, false, false, false, true, false, null, List.of(), createdAt,
+                replies);
+    }
+
+    public static CommunityCommentResponse blocked(Long id, LocalDateTime createdAt,
+                                                   List<CommunityCommentResponse> replies) {
+        return new CommunityCommentResponse(id, null, false, false, false, false, true, null, List.of(), createdAt,
+                replies);
     }
 }
