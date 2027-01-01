@@ -30,9 +30,9 @@ public interface CommunityCommentRepository extends JpaRepository<CommunityComme
                                             @Param("threshold") long threshold,
                                             @Param("viewerId") Long viewerId);
 
-    /** 글의 삭제되지 않은 댓글 · 답글 (오래된 순, 작성자 포함). 삭제된 부모는 결과에 없고 답글의 parent id 로만 남는다. */
+    /** 글의 삭제되지 않은 댓글 · 답글 (오래된 순, 작성자 · 멘션 대상 포함). 삭제된 부모는 결과에 없고 답글의 parent id 로만 남는다. */
     @Query("""
-            select c from CommunityComment c join fetch c.member
+            select c from CommunityComment c join fetch c.member left join fetch c.mentionedMember
             where c.post.id = :postId and c.deletedAt is null
             order by c.id asc
             """)

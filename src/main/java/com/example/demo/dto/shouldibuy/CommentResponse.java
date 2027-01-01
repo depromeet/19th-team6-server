@@ -11,12 +11,16 @@ import java.util.List;
  * 작성자가 탈퇴한 댓글(답글이 남아 있을 때만 남는다)은 deleted 자리표시로, 작성자는 "탈퇴한 뭉치" 이고
  * 그룹 · 투표 · 내용 · 사진을 비운다.
  * 커뮤니티에서 볼 때 내가 차단한 사람의 댓글(보이는 답글이 있을 때만 남는다)은 blocked 자리표시로, 작성자 · 그룹 · 투표 · 내용 · 사진을 비운다.
+ * 가려지거나 자리표시인 댓글은 mention 도 null 이다.
  */
 public record CommentResponse(
         @Schema(description = "댓글 id", example = "100")
         Long id,
         @Schema(description = "작성자 (isPrivate · blocked 이면 null)", nullable = true)
         ShouldIBuyAuthorResponse author,
+        @Schema(description = "답글에 단 답글이면 답한 사람 (\"@닉네임\", 작성자와 같은 닉네임 규칙). 없거나 커뮤니티로 볼 때 내가 차단한 사람이면 null",
+                nullable = true)
+        CommentMentionResponse mention,
         @Schema(description = "글 작성자가 쓴 댓글인지 (isPrivate 이면 false)", example = "false")
         boolean isPostAuthor,
         @Schema(description = "내가 쓴 댓글인지", example = "true")

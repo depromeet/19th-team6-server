@@ -112,6 +112,7 @@ class CommunityCommentReportJpaTest {
     @AfterEach
     void tearDown() {
         jdbcTemplate.update("delete from community_comment_image");
+        jdbcTemplate.update("delete from member_block");
         jdbcTemplate.update("update community_comment set parent_id = null");
         jdbcTemplate.update("update should_i_buy_comment set parent_id = null");
         for (String table : List.of("community_comment", "community_bookmark", "community_post_image",
@@ -149,16 +150,66 @@ class CommunityCommentReportJpaTest {
     }
 
     @Test
-    void 답글의_답글과_다른_글_삭제된_댓글에_다는_답글은_400() {
+    void 답글에_답글을_달면_최상위_댓글_아래에_저장하고_답한_사람을_멘션한다() {
+        Long parent = write(viewerId, "댓글", null).id();
+        CommunityCommentResponse reply = write(authorId, "답글", parent);
+        assertThat(reply.mention()).isNull();
+
+        CommunityCommentResponse created = write(viewerId, "답글의 답글", reply.id());
+
+        assertThat(created.mention().memberId()).isEqualTo(authorId);
+        assertThat(created.mention().nickname()).isEqualTo("작성자");
+        assertThat(jdbcTemplate.queryForObject("select parent_id from community_comment where id = ?", Long.class,
+                created.id())).isEqualTo(parent);
+        CommunityCommentResponse top = commentService.getComments(postId, viewerId).comments().get(0);
+        assertThat(top.mention()).isNull();
+        assertThat(top.replies()).extracting(CommunityCommentResponse::id).containsExactly(reply.id(), created.id());
+        assertThat(top.replies().get(0).mention()).isNull();
+        assertThat(top.replies().get(1).mention().nickname()).isEqualTo("작성자");
+        assertThat(commentService.getComments(postId, viewerId).commentCount()).isEqualTo(3);
+    }
+
+    @Test
+    void 멘션_대상이_탈퇴하면_탈퇴한_뭉치_차단하면_null() {
+        Long third = newMember("third", "셋째");
+        Long parent = write(viewerId, "댓글", null).id();
+        Long authorReply = write(authorId, "작성자 답글", parent).id();
+        Long thirdReply = write(third, "셋째 답글", parent).id();
+        write(viewerId, "작성자에게", authorReply);
+        write(authorId, "셋째에게", thirdReply);
+
+        commentService.delete(postId, thirdReply, third);
+        tx.executeWithoutResult(status -> em.find(Member.class, third).withdraw(START.atZone(SEOUL).toLocalDateTime()));
+        List<CommunityCommentResponse> replies = commentService.getComments(postId, viewerId).comments().get(0)
+                .replies();
+        assertThat(replies).extracting(r -> r.mention() == null ? null : r.mention().nickname())
+                .containsExactly(null, "작성자", Member.WITHDRAWN_NICKNAME);
+
+        Long fourth = newMember("fourth", "넷째");
+        write(fourth, "구경꾼에게", write(viewerId, "구경꾼 답글", parent).id());
+        tx.executeWithoutResult(status -> em.persist(com.example.demo.entity.member.MemberBlock.create(
+                em.find(Member.class, authorId), em.find(Member.class, viewerId))));
+        List<CommunityCommentResponse> seenByAuthor = commentService.getComments(postId, authorId).comments().get(0)
+                .replies();
+        // 작성자가 구경꾼을 차단: 구경꾼의 답글은 빠지고, 구경꾼을 멘션한 넷째의 답글은 남지만 mention 은 null
+        assertThat(seenByAuthor).extracting(CommunityCommentResponse::content)
+                .containsExactly("작성자 답글", "셋째에게", "구경꾼에게");
+        assertThat(seenByAuthor.get(2).mention()).isNull();
+    }
+
+    @Test
+    void 다른_글_삭제된_댓글_부모가_삭제된_답글에_다는_답글은_400() {
         Long parent = write(viewerId, "댓글", null).id();
         Long reply = write(authorId, "답글", parent).id();
         Long otherPost = createPost(authorId, "다른 글");
         Long otherComment = commentService.create(otherPost, viewerId, request("다른 글 댓글", null)).id();
 
-        assertError(() -> write(viewerId, "답글의 답글", reply), CommunityErrorCode.INVALID_PARENT_COMMENT);
         assertError(() -> write(viewerId, "남의 글 댓글에 답글", otherComment), CommunityErrorCode.INVALID_PARENT_COMMENT);
+        assertError(() -> commentService.create(otherPost, viewerId, request("다른 글의 답글", reply)),
+                CommunityErrorCode.INVALID_PARENT_COMMENT);
         commentService.delete(postId, parent, viewerId);
         assertError(() -> write(viewerId, "삭제된 댓글에 답글", parent), CommunityErrorCode.INVALID_PARENT_COMMENT);
+        assertError(() -> write(viewerId, "부모가 삭제된 답글에 답글", reply), CommunityErrorCode.INVALID_PARENT_COMMENT);
     }
 
     @Test

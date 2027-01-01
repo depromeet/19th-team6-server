@@ -4,6 +4,7 @@ import static com.example.demo.service.shouldibuy.EntityGuard.guard;
 
 import com.example.demo.dto.shouldibuy.CommentCreateRequest;
 import com.example.demo.dto.shouldibuy.CommentListResponse;
+import com.example.demo.dto.shouldibuy.CommentMentionResponse;
 import com.example.demo.dto.shouldibuy.CommentResponse;
 import com.example.demo.dto.shouldibuy.MyVoteResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyAuthorResponse;
@@ -54,6 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
  *         답글은 그대로 보이고, 보이는 답글이 없으면 목록에서 뺀다. 자리표시는 댓글 수에 넣지 않고 답글을 달 수 없다.</li>
  *     <li>커뮤니티 사용자로 볼 때 내가 차단한 사람의 댓글은 나에게만 안 보인다: 답글이면 빠지고, 보이는 답글이 달린 댓글은
  *         blocked 자리표시로 남기며 댓글 수에서도 뺀다. 작성자 · 그룹 멤버로 볼 때는 차단과 상관없이 그대로다.</li>
+ *     <li>답글에 답글을 달면 화면 깊이(1단계)를 지키려고 그 답글의 최상위 댓글 아래에 저장하고, 답한 답글의 작성자를
+ *         mention 으로 보여 준다 (닉네임은 작성자와 같은 규칙, 커뮤니티로 볼 때 내가 차단한 사람이면 null).</li>
  * </ul>
  * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 접근 검사 / 댓글+작성자 / 사진 / 현재 투표 / 그룹 / 차단(커뮤니티로 볼 때)).
  */
@@ -106,7 +109,10 @@ public class ShouldIBuyCommentService {
         return new CommentListResponse(commentCount, responses);
     }
 
-    /** 댓글 / 답글 작성. 답글의 답글, 다른 글의 댓글에 다는 답글은 400. */
+    /**
+     * 댓글 / 답글 작성. parentId 가 답글이면 그 답글의 최상위 댓글 아래에 저장하고 답글 작성자를 멘션으로 남긴다.
+     * 다른 글의 댓글, 탈퇴 자리표시, 부모가 삭제된 답글에 다는 답글은 400.
+     */
     public CommentResponse create(Long postId, Long memberId, CommentCreateRequest request) {
         ShouldIBuyAccess access = accessValidator.getAccess(postId, memberId);
         ShouldIBuyPost post = access.post();
@@ -116,17 +122,26 @@ public class ShouldIBuyCommentService {
                 .hasCommunityNickname()) {
             throw new BusinessException(CommunityErrorCode.COMMUNITY_NICKNAME_REQUIRED);
         }
-        ShouldIBuyComment parent = request.parentId() == null ? null
+        ShouldIBuyComment target = request.parentId() == null ? null
                 : commentRepository.findById(request.parentId())
                         .filter(candidate -> candidate.getShouldIBuyPost().getId().equals(postId))
-                        .filter(candidate -> !candidate.isReply())
                         .filter(candidate -> !isWithdrawnPlaceholder(candidate))
                         .orElseThrow(() -> new BusinessException(ShouldIBuyErrorCode.INVALID_PARENT_COMMENT));
+        ShouldIBuyComment parent = target;
+        Member mentioned = null;
+        if (target != null && target.isReply()) {
+            // 부모가 삭제된 답글은 목록에서 숨겨져 있으므로 답글을 달 수 없다 (삭제된 댓글은 findById 에서 빠진다)
+            parent = commentRepository.findById(target.getParent().getId())
+                    .orElseThrow(() -> new BusinessException(ShouldIBuyErrorCode.INVALID_PARENT_COMMENT));
+            mentioned = target.getMember();
+        }
+        ShouldIBuyComment topLevelParent = parent;
+        Member mentionedMember = mentioned;
         ShouldIBuyVote currentVote = voteRepository.findByShouldIBuyPostIdAndMemberId(postId, memberId).orElse(null);
         Member member = memberRepository.getReferenceById(memberId);
 
-        ShouldIBuyComment comment = commentRepository.save(guard(() -> ShouldIBuyComment.create(post, parent, member,
-                request.content(), request.visibility(),
+        ShouldIBuyComment comment = commentRepository.save(guard(() -> ShouldIBuyComment.create(post, topLevelParent,
+                mentionedMember, member, request.content(), request.visibility(),
                 currentVote == null ? null : currentVote.getVoteType(),
                 currentVote == null ? null : currentVote.getProduct(),
                 request.imageUrlsOrEmpty())));
@@ -153,7 +168,13 @@ public class ShouldIBuyCommentService {
         }
         List<Long> commentIds = comments.stream().map(ShouldIBuyComment::getId).toList();
         Set<Long> writerIds = comments.stream().map(comment -> comment.getMember().getId()).collect(Collectors.toSet());
+        Set<Long> mentionedIds = comments.stream()
+                .map(ShouldIBuyComment::getMentionedMember)
+                .filter(java.util.Objects::nonNull)
+                .map(Member::getId)
+                .collect(Collectors.toSet());
         Set<Long> memberIds = new HashSet<>(writerIds);
+        memberIds.addAll(mentionedIds);
         memberIds.add(viewerId);
 
         Map<Long, List<String>> images = commentRepository.findImagesByCommentIds(commentIds).stream()
@@ -169,7 +190,10 @@ public class ShouldIBuyCommentService {
                 .map(MemberGroupRow::groupId)
                 .collect(Collectors.toSet());
         // 차단은 커뮤니티로 볼 때만 적용한다 (그룹 멤버 · 작성자로 볼 때는 그대로)
-        Set<Long> blockedMemberIds = communityView ? blockRepository.findBlockedIdsAmong(viewerId, writerIds) : Set.of();
+        Set<Long> blockTargets = new HashSet<>(writerIds);
+        blockTargets.addAll(mentionedIds);
+        Set<Long> blockedMemberIds = communityView ? blockRepository.findBlockedIdsAmong(viewerId, blockTargets)
+                : Set.of();
         return new ViewContext(post.getAuthor().getId(), viewerId, communityView, images, currentVotes,
                 groupsByMember, viewerGroupIds, blockedMemberIds);
     }
@@ -222,16 +246,16 @@ public class ShouldIBuyCommentService {
             Long writerId = comment.getMember().getId();
             boolean isMine = viewerId.equals(writerId);
             if (isBlocked(comment)) {
-                return new CommentResponse(comment.getId(), null, false, false, List.of(), null, false,
+                return new CommentResponse(comment.getId(), null, null, false, false, List.of(), null, false,
                         comment.getVisibility(), false, false, true, null, List.of(), comment.getCreatedAt(), replies);
             }
             if (isPrivate) {
-                return new CommentResponse(comment.getId(), null, false, isMine, List.of(), null, false,
+                return new CommentResponse(comment.getId(), null, null, false, isMine, List.of(), null, false,
                         comment.getVisibility(), true, false, false, null, List.of(), comment.getCreatedAt(), replies);
             }
             if (isWithdrawnPlaceholder(comment)) {
-                return new CommentResponse(comment.getId(), ShouldIBuyAuthorResponse.from(comment.getMember()), false,
-                        false, List.of(), null, false, comment.getVisibility(), false, true, false, null, List.of(),
+                return new CommentResponse(comment.getId(), ShouldIBuyAuthorResponse.from(comment.getMember()), null,
+                        false, false, List.of(), null, false, comment.getVisibility(), false, true, false, null, List.of(),
                         comment.getCreatedAt(), replies);
             }
             MyVoteResponse snapshot = snapshotOf(comment);
@@ -240,6 +264,7 @@ public class ShouldIBuyCommentService {
                     comment.getId(),
                     showsGroupNickname(writerId) ? ShouldIBuyAuthorResponse.from(comment.getMember())
                             : ShouldIBuyAuthorResponse.community(comment.getMember()),
+                    mentionOf(comment),
                     writerId.equals(postAuthorId),
                     isMine,
                     visibleGroups(writerId),
@@ -253,6 +278,16 @@ public class ShouldIBuyCommentService {
                     images.getOrDefault(comment.getId(), List.of()),
                     comment.getCreatedAt(),
                     replies);
+        }
+
+        /** 답한 사람 ("@닉네임"). 작성자와 같은 닉네임 규칙, 커뮤니티로 볼 때 내가 차단한 사람이면 null */
+        private CommentMentionResponse mentionOf(ShouldIBuyComment comment) {
+            Member mentioned = comment.getMentionedMember();
+            if (mentioned == null || blockedMemberIds.contains(mentioned.getId())) {
+                return null;
+            }
+            return new CommentMentionResponse(mentioned.getId(), showsGroupNickname(mentioned.getId())
+                    ? mentioned.displayNickname() : mentioned.displayCommunityNickname());
         }
 
         /** 원래 닉네임으로 보여 줄지: 커뮤니티 사용자가 아닌 사람이 보고, 작성자가 글 작성자이거나 공유 그룹에 속할 때 */

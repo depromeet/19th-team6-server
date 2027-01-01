@@ -39,9 +39,9 @@ public interface ShouldIBuyCommentRepository extends JpaRepository<ShouldIBuyCom
     List<PostCount> countCommunityByPostIds(@Param("postIds") Collection<Long> postIds,
                                             @Param("viewerId") Long viewerId);
 
-    /** 글의 댓글 (오래된 순, 작성자 포함). 삭제된 댓글과, 부모가 삭제돼 숨겨진 답글은 빠진다. */
+    /** 글의 댓글 (오래된 순, 작성자 · 멘션 대상 포함). 삭제된 댓글과, 부모가 삭제돼 숨겨진 답글은 빠진다. */
     @Query("""
-            select c from ShouldIBuyComment c join fetch c.member
+            select c from ShouldIBuyComment c join fetch c.member left join fetch c.mentionedMember
             where c.shouldIBuyPost.id = :postId and c.deletedAt is null
               and (fk(c.parent) is null or exists (select 1 from ShouldIBuyComment pc
                                                   where pc.id = fk(c.parent) and pc.deletedAt is null))

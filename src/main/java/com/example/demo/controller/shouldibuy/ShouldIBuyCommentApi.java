@@ -31,7 +31,7 @@ public interface ShouldIBuyCommentApi {
 
     @Operation(summary = "댓글 / 답글 작성", description = """
             글(500자)과 사진(최대 3장, http(s)) 중 하나는 필수입니다. 마감된 글에도 쓸 수 있습니다.
-            parentId 를 주면 답글이며, 답글의 답글이나 다른 글의 댓글에는 달 수 없습니다(400).
+            parentId 를 주면 답글이며, 답글에 답글을 달면 최상위 댓글 아래(1단계)에 저장하고 mention 으로 답한 사람을 보여 줍니다. 다른 글의 댓글, 탈퇴 자리표시, 부모가 삭제된 답글에는 달 수 없습니다(400).
             작성할 때 내 현재 투표가 함께 저장됩니다.
             """)
     @ApiResponses({
