@@ -1,6 +1,7 @@
 package com.example.demo.controller.transaction;
 
 import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
+import com.example.demo.dto.transaction.RecentTransactionResponse;
 import com.example.demo.dto.transaction.TransactionBulkRequest;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
@@ -96,4 +97,23 @@ public interface TransactionApi {
             Long memberId,
             @Parameter(description = "조회할 연도", example = "2026") int year,
             @Parameter(description = "조회할 월", example = "12") int month);
+
+    @Operation(summary = "카테고리별 이전 소비내역", description = """
+            내역 추가 화면에서 카테고리를 고르면 칩으로 보여 줄 이전 내역입니다.
+            이 카테고리의 내 내역 중 (content, amount)가 같은 것은 하나로 합치고, 마지막으로 쓴 날짜(lastUsedDate)가 최근인 것부터
+            최대 limit 개(1~14, 기본 14)를 줍니다. 같은 날짜면 나중에 등록한 것이 먼저입니다. 삭제한 내역은 빠집니다.
+            """)
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공 (내역이 없으면 빈 배열)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 limit 범위 오류 / categoryId 누락",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "T004 다른 회원의 카테고리",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "T003 존재하지 않는 카테고리",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    ApiResponse<List<RecentTransactionResponse>> getRecentTransactions(
+            Long memberId,
+            @Parameter(description = "카테고리 id", example = "1") Long categoryId,
+            @Parameter(description = "최대 개수 (1~14)", example = "14") int limit);
 }

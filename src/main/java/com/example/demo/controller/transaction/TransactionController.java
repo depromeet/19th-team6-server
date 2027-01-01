@@ -1,6 +1,7 @@
 package com.example.demo.controller.transaction;
 
 import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
+import com.example.demo.dto.transaction.RecentTransactionResponse;
 import com.example.demo.dto.transaction.TransactionBulkRequest;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
@@ -74,5 +75,14 @@ public class TransactionController implements TransactionApi {
             @RequestParam int year,
             @RequestParam int month) {
         return ApiResponse.success(transactionService.getMonthly(memberId, YearMonth.of(year, month)));
+    }
+
+    @GetMapping("/recent")
+    @Override
+    public ApiResponse<List<RecentTransactionResponse>> getRecentTransactions(
+            @LoginMember Long memberId,
+            @RequestParam Long categoryId,
+            @RequestParam(defaultValue = "" + TransactionService.MAX_RECENT_LIMIT) int limit) {
+        return ApiResponse.success(transactionService.getRecent(memberId, categoryId, limit));
     }
 }

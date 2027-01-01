@@ -11,6 +11,7 @@ import com.example.demo.dto.transaction.FavoriteCreateRequest;
 import com.example.demo.dto.transaction.FavoriteResponse;
 import com.example.demo.dto.transaction.MonthlyLedgerResponse;
 import com.example.demo.dto.transaction.MonthlyRecapResponse;
+import com.example.demo.dto.transaction.RecentTransactionResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.dto.transaction.TransactionUpdateRequest;
@@ -23,6 +24,7 @@ import com.example.demo.entity.transaction.TransactionType;
 import com.example.demo.exception.transaction.TransactionErrorCode;
 import com.example.demo.global.config.JpaAuditingConfig;
 import com.example.demo.global.exception.BusinessException;
+import com.example.demo.global.exception.CommonErrorCode;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.transaction.DailySummaryRepository;
 import com.example.demo.repository.transaction.MonthlySummaryRepository;
@@ -337,6 +339,70 @@ class LedgerSummaryJpaTest {
 
         assertThat(favoriteService.getFavorites(memberId).favorites())
                 .extracting(FavoriteResponse::categoryId).containsExactly(expenseFallbackId);
+    }
+
+    @Test
+    void 이전_소비내역은_내용과_금액이_같으면_합치고_마지막으로_쓴_순서로_준다() {
+        record(foodId, "학식", 5500, DEC_18);
+        record(foodId, "김밥", 3000, DEC_18);
+        record(foodId, "학식", 5500, DEC_19);
+        record(foodId, "학식", 6000, DEC_18);
+        record(foodId, "편의점", 2000, LocalDate.of(2026, 12, 1));
+        record(cafeId, "아아", 4500, JAN_02);
+        TransactionResponse deleted = record(foodId, "삭제됨", 1000, JAN_02);
+        transactionService.delete(memberId, deleted.id());
+
+        List<RecentTransactionResponse> recent = transactionService.getRecent(memberId, foodId, 14);
+
+        // 같은 날짜(12/18)면 나중에 등록한 것이 먼저
+        assertThat(recent).containsExactly(
+                new RecentTransactionResponse("학식", 5500, DEC_19),
+                new RecentTransactionResponse("학식", 6000, DEC_18),
+                new RecentTransactionResponse("김밥", 3000, DEC_18),
+                new RecentTransactionResponse("편의점", 2000, LocalDate.of(2026, 12, 1)));
+        assertThat(transactionService.getRecent(memberId, foodId, 2)).extracting(RecentTransactionResponse::amount)
+                .containsExactly(5500, 6000);
+    }
+
+    @Test
+    void 이전_소비내역은_최대_14개이고_limit_은_1에서_14_사이다() {
+        for (int i = 0; i < 16; i++) {
+            record(foodId, "내역" + i, 1000 + i, DEC_18.minusDays(i));
+        }
+
+        assertThat(transactionService.getRecent(memberId, foodId, TransactionService.MAX_RECENT_LIMIT))
+                .hasSize(14)
+                .first().isEqualTo(new RecentTransactionResponse("내역0", 1000, DEC_18));
+        for (int invalid : new int[]{0, 15}) {
+            assertThatThrownBy(() -> transactionService.getRecent(memberId, foodId, invalid))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+    }
+
+    @Test
+    void 이전_소비내역은_내_내역만_보이고_남의_카테고리는_403_없는_카테고리는_404() {
+        Long otherId = memberRepository.save(Member.create(Provider.KAKAO, "ledger-other", "남", null)).getId();
+        transactionService.create(otherId, new TransactionRequest(TransactionType.EXPENSE, foodId, "남의 학식", 7000,
+                DEC_18));
+        CategoryResponse othersCustom = categoryService.create(otherId,
+                new CategoryCreateRequest(TransactionType.EXPENSE, "남의 것", "heart"));
+        record(foodId, "학식", 5500, DEC_18);
+
+        assertThat(transactionService.getRecent(memberId, foodId, 14)).extracting(RecentTransactionResponse::content)
+                .containsExactly("학식");
+        assertThat(transactionService.getRecent(memberId, cafeId, 14)).isEmpty();
+        assertThatThrownBy(() -> transactionService.getRecent(memberId, othersCustom.id(), 14))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(TransactionErrorCode.CATEGORY_ACCESS_DENIED);
+        assertThatThrownBy(() -> transactionService.getRecent(memberId, 999_999L, 14))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(TransactionErrorCode.CATEGORY_NOT_FOUND);
+    }
+
+    private TransactionResponse record(Long categoryId, String content, int amount, LocalDate date) {
+        return transactionService.create(memberId,
+                new TransactionRequest(TransactionType.EXPENSE, categoryId, content, amount, date));
     }
 
     private TransactionResponse create(TransactionType type, Long categoryId, int amount, LocalDate date) {

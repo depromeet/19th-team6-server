@@ -1,6 +1,7 @@
 package com.example.demo.service.transaction;
 
 import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
+import com.example.demo.dto.transaction.RecentTransactionResponse;
 import com.example.demo.dto.transaction.SharedGroupResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class TransactionService {
+
+    /** 이전 소비내역 최대 개수 */
+    public static final int MAX_RECENT_LIMIT = 14;
 
     private final TransactionRepository transactionRepository;
     private final MonthlySummaryRepository monthlySummaryRepository;
@@ -122,6 +127,23 @@ public class TransactionService {
                 summary.map(MonthlySummary::getTotalIncome).orElse(0L),
                 transactions
         );
+    }
+
+    /**
+     * 내역 추가 화면의 이전 소비내역: 이 카테고리의 내 내역을 (내용, 금액)이 같으면 하나로 합쳐 최근에 쓴 것부터 limit 개.
+     * 카테고리는 내역 등록과 같은 규칙으로 확인한다 (없으면 T003, 다른 회원 것이면 T004).
+     */
+    @Transactional(readOnly = true)
+    public List<RecentTransactionResponse> getRecent(Long memberId, Long categoryId, int limit) {
+        if (limit < 1 || limit > MAX_RECENT_LIMIT) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "limit 은 1~" + MAX_RECENT_LIMIT + " 사이로 보내 주세요.");
+        }
+        categoryService.getUsableCategory(memberId, categoryId);
+        return transactionRepository.findRecentByCategory(memberId, categoryId, PageRequest.of(0, limit))
+                .stream()
+                .map(RecentTransactionResponse::from)
+                .toList();
     }
 
     /** 내역 id → 공유된 그룹 (지금 내가 속한 그룹만, 그룹 id 순). 내역 수와 상관없이 쿼리 1번. */
