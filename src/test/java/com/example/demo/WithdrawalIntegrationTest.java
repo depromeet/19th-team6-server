@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -239,7 +240,8 @@ class WithdrawalIntegrationTest {
             assertThat(count("select count(*) from " + table + " where member_id = ?", id)).as(table).isZero();
         }
         assertThat(count("select count(*) from should_i_buy_post where author_id = ?", id)).isZero();
-        assertThat(count("select count(*) from should_i_buy_vote where member_id = ?", id)).isZero();
+        // 다른 사람 글에 한 내 투표는 남는다 (투표자는 익명화된 회원 행)
+        assertThat(count("select count(*) from should_i_buy_vote where member_id = ?", id)).isEqualTo(2);
         assertThat(count("select count(*) from should_i_buy_product where should_i_buy_post_id = ?", myPostId)).isZero();
         // 내 글에 달린 B 의 투표 · 댓글도 글과 함께 지워진다
         assertThat(count("select count(*) from should_i_buy_vote where should_i_buy_post_id = ?", myPostId)).isZero();
@@ -255,7 +257,7 @@ class WithdrawalIntegrationTest {
         assertThat(count("select count(*) from terms_agreement where member_id = ?", id)).isZero();
         assertThat(count("select count(*) from terms_agreement where member_id = ?", b.getId())).isEqualTo(1);
         assertThat(count("select count(*) from feedback where member_id = ?", id)).isEqualTo(1);
-        // 채팅 행은 남는다 (내용은 비운다)
+        // 채팅 메시지는 남는다
         assertThat(count("select count(*) from chat_message where sender_id = ?", id)).isGreaterThanOrEqualTo(5);
 
         Member withdrawn = memberRepository.findById(id).orElseThrow();
@@ -322,52 +324,81 @@ class WithdrawalIntegrationTest {
     }
 
     @Test
-    void 남의_살까말까에_단_내_댓글은_지워지고_남의_답글_행은_남는다() throws Exception {
+    void 남의_살까말까에_단_내_댓글은_지워지고_답글_달린_댓글은_탈퇴한_뭉치_자리표시로_남는다() throws Exception {
         withdrawA();
 
         assertThat(count("select count(*) from should_i_buy_comment where id = ?", myCommentOnBPostId)).isZero();
         assertThat(count("select count(*) from should_i_buy_comment_image where comment_id = ?", myCommentOnBPostId))
                 .isZero();
-        assertThat(jdbcTemplate.queryForMap("select content, deleted_at from should_i_buy_comment where id = ?",
-                myRepliedCommentOnBPostId))
-                .satisfies(row -> {
-                    assertThat(row.get("CONTENT")).isNull();
-                    assertThat(row.get("DELETED_AT")).isNotNull();
-                });
+        assertThat(jdbcTemplate.queryForMap("select content, voted_type from should_i_buy_comment where id = ?",
+                myRepliedCommentOnBPostId).values()).containsOnlyNulls();
         assertThat(count("select count(*) from should_i_buy_comment where id = ? and deleted_at is null",
                 bReplyOnMyShouldIBuyCommentId)).isEqualTo(1);
-        // 기존 삭제와 같이 부모가 지워진 답글은 목록에서 빠진다
+
+        // 커뮤니티처럼 자리표시(deleted, 탈퇴한 뭉치) 아래 답글이 보이고, 자리표시는 댓글 수에서 빠진다
         mockMvc.perform(authB(get("/api/v1/should-i-buys/" + bBuyOrNotPostId + "/comments")))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.commentCount").value(1))
+                .andExpect(jsonPath("$.data.comments", hasSize(1)))
+                .andExpect(jsonPath("$.data.comments[0].id").value(myRepliedCommentOnBPostId))
+                .andExpect(jsonPath("$.data.comments[0].deleted").value(true))
+                .andExpect(jsonPath("$.data.comments[0].author.nickname").value(Member.WITHDRAWN_NICKNAME))
+                .andExpect(jsonPath("$.data.comments[0].author.profileImageUrl").value(nullValue()))
+                .andExpect(jsonPath("$.data.comments[0].content").value(nullValue()))
+                .andExpect(jsonPath("$.data.comments[0].imageUrls", empty()))
+                .andExpect(jsonPath("$.data.comments[0].votedChoice").value(nullValue()))
+                .andExpect(jsonPath("$.data.comments[0].replies[0].id").value(bReplyOnMyShouldIBuyCommentId))
+                .andExpect(jsonPath("$.data.comments[0].replies[0].deleted").value(false))
+                .andExpect(jsonPath("$.data.comments[0].replies[0].content").value("B 의 답글"));
+
+        // 자리표시에는 답글을 달 수 없다
+        mockMvc.perform(authB(post("/api/v1/should-i-buys/" + bBuyOrNotPostId + "/comments"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"답글\",\"visibility\":\"ALL\",\"parentId\":"
+                                + myRepliedCommentOnBPostId + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 남은_답글이_모두_지워지면_탈퇴한_뭉치_자리표시도_목록에서_빠진다() throws Exception {
+        withdrawA();
+        jdbcTemplate.update("update should_i_buy_comment set deleted_at = ? where id = ?", LocalDateTime.now(),
+                bReplyOnMyShouldIBuyCommentId);
+
+        mockMvc.perform(authB(get("/api/v1/should-i-buys/" + bBuyOrNotPostId + "/comments")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.commentCount").value(0))
                 .andExpect(jsonPath("$.data.comments", empty()));
     }
 
     @Test
-    void 채팅_글_사진_결산은_비워서_삭제된_메시지로_보이고_시스템_메시지와_카드는_남는다() throws Exception {
+    void 채팅_글_사진_결산은_그대로_남고_작성자만_탈퇴한_뭉치로_보인다() throws Exception {
         withdrawA();
 
-        assertThat(jdbcTemplate.queryForMap("select content, image_url, recap_month, recap_saved_amount from chat_message"
-                + " where id = ?", textMessageId).values()).containsOnlyNulls();
-        assertThat(jdbcTemplate.queryForMap("select content, image_url from chat_message where id = ?", imageMessageId)
-                .values()).containsOnlyNulls();
-        assertThat(jdbcTemplate.queryForMap("select recap_month, recap_saved_amount from chat_message where id = ?",
-                recapMessageId).values()).containsOnlyNulls();
+        assertThat(jdbcTemplate.queryForObject("select content from chat_message where id = ?", String.class,
+                textMessageId)).isEqualTo("안녕");
+        assertThat(jdbcTemplate.queryForObject("select image_url from chat_message where id = ?", String.class,
+                imageMessageId)).isEqualTo("https://cdn.example.com/chat/1/x.png");
+        assertThat(count("select recap_saved_amount from chat_message where id = ?", recapMessageId)).isEqualTo(52000);
         assertThat(jdbcTemplate.queryForObject("select content from chat_message where id = ?", String.class,
                 bTextMessageId)).isEqualTo("남는 말");
 
         String byId = "$.data.messages[?(@.id == %d)]";
         mockMvc.perform(authB(get("/api/v1/groups/" + group.getId() + "/messages")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath(byId.formatted(textMessageId) + ".deleted").value(contains(true)))
-                .andExpect(jsonPath(byId.formatted(textMessageId) + ".content").value(contains(nullValue())))
+                .andExpect(jsonPath(byId.formatted(textMessageId) + ".deleted").value(contains(false)))
+                .andExpect(jsonPath(byId.formatted(textMessageId) + ".content").value(contains("안녕")))
                 .andExpect(jsonPath(byId.formatted(textMessageId) + ".sender.nickname")
                         .value(contains(Member.WITHDRAWN_NICKNAME)))
                 .andExpect(jsonPath(byId.formatted(textMessageId) + ".sender.profileImageUrl")
                         .value(contains(nullValue())))
-                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".deleted").value(contains(true)))
-                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".imageUrl").value(contains(nullValue())))
-                .andExpect(jsonPath(byId.formatted(recapMessageId) + ".deleted").value(contains(true)))
-                .andExpect(jsonPath(byId.formatted(recapMessageId) + ".monthlyRecap").value(contains(nullValue())))
+                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".deleted").value(contains(false)))
+                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".imageUrl")
+                        .value(contains("https://cdn.example.com/chat/1/x.png")))
+                .andExpect(jsonPath(byId.formatted(imageMessageId) + ".sender.nickname")
+                        .value(contains(Member.WITHDRAWN_NICKNAME)))
+                .andExpect(jsonPath(byId.formatted(recapMessageId) + ".deleted").value(contains(false)))
+                .andExpect(jsonPath(byId.formatted(recapMessageId) + ".monthlyRecap.savedAmount").value(contains(52000)))
                 .andExpect(jsonPath(byId.formatted(bTextMessageId) + ".deleted").value(contains(false)))
                 .andExpect(jsonPath(byId.formatted(bTextMessageId) + ".content").value(contains("남는 말")))
                 // 시스템 메시지(퇴장)는 그대로, 이름만 탈퇴한 뭉치
@@ -411,15 +442,17 @@ class WithdrawalIntegrationTest {
     }
 
     @Test
-    void 다른_사람_글에_한_내_투표가_사라지면_투표_수도_줄어든다() throws Exception {
+    void 다른_사람_글에_한_내_투표는_투표_수에_그대로_남는다() throws Exception {
         assertVoteCounts(bBuyOrNotPostId, 2, 1, 1);
         assertThat(count("select vote_count from should_i_buy_product where id = ?", choiceProductId)).isEqualTo(1);
 
         withdrawA();
 
-        assertVoteCounts(bBuyOrNotPostId, 1, 0, 1);
-        assertVoteCounts(bChoicePostId, 0, 0, 0);
-        assertThat(count("select vote_count from should_i_buy_product where id = ?", choiceProductId)).isZero();
+        assertVoteCounts(bBuyOrNotPostId, 2, 1, 1);
+        assertVoteCounts(bChoicePostId, 1, 0, 0);
+        assertThat(count("select vote_count from should_i_buy_product where id = ?", choiceProductId)).isEqualTo(1);
+        assertThat(count("select count(*) from should_i_buy_vote where should_i_buy_post_id = ?", bBuyOrNotPostId))
+                .isEqualTo(2);
     }
 
     @Test

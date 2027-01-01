@@ -4,16 +4,12 @@ import com.example.demo.client.s3.ImageProperties;
 import com.example.demo.dto.member.WithdrawalRequest;
 import com.example.demo.dto.member.WithdrawalSummaryResponse;
 import com.example.demo.entity.member.Member;
-import com.example.demo.entity.shouldibuy.VoteType;
 import com.example.demo.entity.withdrawal.WithdrawalReason;
 import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.global.exception.BusinessException;
 import com.example.demo.repository.group.GroupMemberRepository;
 import com.example.demo.repository.member.MemberRepository;
-import com.example.demo.repository.shouldibuy.MyVoteRow;
 import com.example.demo.repository.shouldibuy.ShouldIBuyPostRepository;
-import com.example.demo.repository.shouldibuy.ShouldIBuyProductRepository;
-import com.example.demo.repository.shouldibuy.ShouldIBuyVoteRepository;
 import com.example.demo.repository.transaction.TransactionRepository;
 import com.example.demo.repository.withdrawal.MemberDataCleaner;
 import com.example.demo.repository.withdrawal.WithdrawalReasonRepository;
@@ -21,9 +17,7 @@ import com.example.demo.service.group.GroupService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -42,8 +36,6 @@ public class WithdrawalService {
     private final MemberRepository memberRepository;
     private final TransactionRepository transactionRepository;
     private final ShouldIBuyPostRepository shouldIBuyPostRepository;
-    private final ShouldIBuyProductRepository shouldIBuyProductRepository;
-    private final ShouldIBuyVoteRepository shouldIBuyVoteRepository;
     private final GroupMemberRepository groupMemberRepository;
     private final GroupService groupService;
     private final MemberDataCleaner memberDataCleaner;
@@ -61,11 +53,11 @@ public class WithdrawalService {
 
     /**
      * 1. 속한 그룹을 모두 나간다 (나가기 로직 그대로, 퇴장 메시지가 남고 보낸 메시지는 남는다).
-     * 2. 다른 사람 글에 한 내 투표만큼 투표 수 캐시를 줄인다.
-     * 3. 지울 사진의 S3 키를 모은다 (지우기 전에).
-     * 4. 가계부 · 살까말까 · 커뮤니티 글 · 댓글 · 채팅 내용 · 신고 · 약관 동의 · 알림 설정 · refresh token 등을 지운다.
-     * 5. 회원 행을 익명화하고 탈퇴 사유를 회원과 연결 없이 저장한다.
-     * 6. 커밋되면 모은 키로 S3 사진을 지운다 (실패해도 탈퇴는 그대로 성공).
+     * 2. 지울 사진의 S3 키를 모은다 (지우기 전에, 채팅 사진은 빼고).
+     * 3. 가계부 · 살까말까 · 커뮤니티 글 · 댓글 · 신고 · 약관 동의 · 알림 설정 · refresh token 등을 지운다.
+     *    채팅 메시지와 다른 사람 글에 한 투표(투표 수 포함)는 남는다.
+     * 4. 회원 행을 익명화하고 탈퇴 사유를 회원과 연결 없이 저장한다.
+     * 5. 커밋되면 모은 키로 S3 사진을 지운다 (실패해도 탈퇴는 그대로 성공).
      */
     public void withdraw(Long memberId, WithdrawalRequest request) {
         getActiveMember(memberId);
@@ -74,7 +66,6 @@ public class WithdrawalService {
         for (Long groupId : groupMemberRepository.findGroupIdsByMemberId(memberId)) {
             groupService.leave(groupId, memberId);
         }
-        subtractMyVotes(memberId);
         List<String> imageKeys = myImageKeys(memberId);
         memberDataCleaner.deleteAllOf(memberId, now);
 
@@ -104,22 +95,6 @@ public class WithdrawalService {
                 })
                 .distinct()
                 .toList();
-    }
-
-    /** 글마다 전체 · 사 · 사지마, 상품마다 투표 수를 한 번씩 줄인다 (투표 취소와 같은 캐시 갱신). */
-    private void subtractMyVotes(Long memberId) {
-        List<MyVoteRow> votes = shouldIBuyVoteRepository.findVoteRowsByMemberId(memberId);
-        Map<Long, List<MyVoteRow>> byPost = votes.stream().collect(Collectors.groupingBy(MyVoteRow::postId));
-        byPost.forEach((postId, rows) -> {
-            int buy = (int) rows.stream().filter(row -> row.voteType() == VoteType.BUY).count();
-            int notBuy = (int) rows.stream().filter(row -> row.voteType() == VoteType.NOT_BUY).count();
-            shouldIBuyPostRepository.addVoteCounts(postId, -rows.size(), -buy, -notBuy);
-        });
-        votes.stream()
-                .map(MyVoteRow::productId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.groupingBy(productId -> productId, Collectors.counting()))
-                .forEach((productId, count) -> shouldIBuyProductRepository.addVoteCount(productId, -count.intValue()));
     }
 
     private Member getActiveMember(Long memberId) {

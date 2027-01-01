@@ -83,7 +83,7 @@ class WithdrawalImageDeletionIntegrationTest {
         Long bId = memberRepository.findByProviderAndProviderId(Provider.APPLE, "img-b-" + suffix).orElseThrow().getId();
         String mine = "/" + aId + "/2026/12/30/";
         expectedKeys = List.of("should_i_buy" + mine + "product.png", "comment" + mine + "comment.png",
-                "community" + mine + "post.png", "community" + mine + "comment.png", "chat" + mine + "chat.png",
+                "community" + mine + "post.png", "community" + mine + "comment.png",
                 "profile" + mine + "profile.png");
 
         transactionTemplate.executeWithoutResult(status -> {
@@ -94,6 +94,7 @@ class WithdrawalImageDeletionIntegrationTest {
             GroupRoom group = persist(GroupRoom.create("사진방", null, "IM" + (suffix % 100000)));
             persist(GroupMember.create(group, a));
             persist(GroupMember.create(group, b));
+            // 채팅 사진은 메시지와 함께 남으므로 지우지 않는다
             persist(ChatMessage.image(group, a, CDN + "chat" + mine + "chat.png"));
 
             ShouldIBuyPost myPost = persist(ShouldIBuyPost.builder().author(a).type(ShouldIBuyType.BUY_OR_NOT)

@@ -49,6 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
  *     <li>MEMBERS_ONLY 댓글은 댓글 작성자, 글 작성자, 이 글의 공유 그룹 중 댓글 작성자와 함께 속한 그룹이 있는 사람만 본다.
  *         못 보는 사람에게는 isPrivate=true 로 내용을 비우고, 그 댓글의 답글도 똑같이 가린다.</li>
  *     <li>작성할 때 작성자의 현재 투표를 스냅샷으로 저장하고, 지금 투표와 다르면 voteChanged 로 표시한다.</li>
+ *     <li>작성자가 탈퇴한 댓글은 다른 사람의 답글이 달린 것만 남아 있고(탈퇴할 때 내용을 비운다), deleted 자리표시로 보여 준다.
+ *         답글은 그대로 보이고, 보이는 답글이 없으면 목록에서 뺀다. 자리표시는 댓글 수에 넣지 않고 답글을 달 수 없다.</li>
  * </ul>
  * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 접근 검사 / 댓글+작성자 / 사진 / 현재 투표 / 그룹).
  */
@@ -83,6 +85,7 @@ public class ShouldIBuyCommentService {
         }
 
         List<CommentResponse> responses = topLevel.stream()
+                .filter(parent -> !isWithdrawnPlaceholder(parent) || repliesByParent.containsKey(parent.getId()))
                 .map(parent -> {
                     boolean parentIsPrivate = !context.canSee(parent);
                     List<CommentResponse> replies = repliesByParent.getOrDefault(parent.getId(), List.of()).stream()
@@ -91,7 +94,8 @@ public class ShouldIBuyCommentService {
                     return context.toResponse(parent, parentIsPrivate, replies);
                 })
                 .toList();
-        return new CommentListResponse(comments.size(), responses);
+        long placeholders = topLevel.stream().filter(ShouldIBuyCommentService::isWithdrawnPlaceholder).count();
+        return new CommentListResponse(comments.size() - placeholders, responses);
     }
 
     /** 댓글 / 답글 작성. 답글의 답글, 다른 글의 댓글에 다는 답글은 400. */
@@ -108,6 +112,7 @@ public class ShouldIBuyCommentService {
                 : commentRepository.findById(request.parentId())
                         .filter(candidate -> candidate.getShouldIBuyPost().getId().equals(postId))
                         .filter(candidate -> !candidate.isReply())
+                        .filter(candidate -> !isWithdrawnPlaceholder(candidate))
                         .orElseThrow(() -> new BusinessException(ShouldIBuyErrorCode.INVALID_PARENT_COMMENT));
         ShouldIBuyVote currentVote = voteRepository.findByShouldIBuyPostIdAndMemberId(postId, memberId).orElse(null);
         Member member = memberRepository.getReferenceById(memberId);
@@ -159,6 +164,11 @@ public class ShouldIBuyCommentService {
                 groupsByMember, viewerGroupIds);
     }
 
+    /** 작성자가 탈퇴한 댓글 (남의 답글이 달려서 내용만 비우고 남겨 둔 자리표시) */
+    private static boolean isWithdrawnPlaceholder(ShouldIBuyComment comment) {
+        return comment.getMember().isWithdrawn();
+    }
+
     private static MyVoteResponse snapshotOf(ShouldIBuyComment comment) {
         if (comment.getVotedProduct() != null) {
             return new MyVoteResponse(VoteChoice.PRODUCT, comment.getVotedProduct().getId());
@@ -197,7 +207,12 @@ public class ShouldIBuyCommentService {
             boolean isMine = viewerId.equals(writerId);
             if (isPrivate) {
                 return new CommentResponse(comment.getId(), null, false, isMine, List.of(), null, false,
-                        comment.getVisibility(), true, null, List.of(), comment.getCreatedAt(), replies);
+                        comment.getVisibility(), true, false, null, List.of(), comment.getCreatedAt(), replies);
+            }
+            if (isWithdrawnPlaceholder(comment)) {
+                return new CommentResponse(comment.getId(), ShouldIBuyAuthorResponse.from(comment.getMember()), false,
+                        false, List.of(), null, false, comment.getVisibility(), false, true, null, List.of(),
+                        comment.getCreatedAt(), replies);
             }
             MyVoteResponse snapshot = snapshotOf(comment);
             boolean voteChanged = snapshot != null && !snapshot.equals(currentVotes.get(writerId));
@@ -211,6 +226,7 @@ public class ShouldIBuyCommentService {
                     snapshot,
                     voteChanged,
                     comment.getVisibility(),
+                    false,
                     false,
                     comment.getContent(),
                     images.getOrDefault(comment.getId(), List.of()),
