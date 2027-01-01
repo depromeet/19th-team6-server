@@ -26,6 +26,19 @@ public interface ShouldIBuyCommentRepository extends JpaRepository<ShouldIBuyCom
             """)
     List<PostCount> countByPostIds(@Param("postIds") Collection<Long> postIds);
 
+    /** 커뮤니티에서 보는 사람(viewerId) 기준 글별 댓글 수: {@link #countByPostIds} 에서 viewerId 가 차단한 사람의 댓글을 더 뺀다. */
+    @Query("""
+            select new com.example.demo.repository.shouldibuy.PostCount(c.shouldIBuyPost.id, count(c))
+            from ShouldIBuyComment c join c.member m
+            where c.shouldIBuyPost.id in :postIds and c.deletedAt is null and m.deletedAt is null
+              and (fk(c.parent) is null or exists (select 1 from ShouldIBuyComment pc
+                                                  where pc.id = fk(c.parent) and pc.deletedAt is null))
+              and not exists (select 1 from MemberBlock mb where mb.blocker.id = :viewerId and mb.blocked.id = m.id)
+            group by c.shouldIBuyPost.id
+            """)
+    List<PostCount> countCommunityByPostIds(@Param("postIds") Collection<Long> postIds,
+                                            @Param("viewerId") Long viewerId);
+
     /** 글의 댓글 (오래된 순, 작성자 포함). 삭제된 댓글과, 부모가 삭제돼 숨겨진 답글은 빠진다. */
     @Query("""
             select c from ShouldIBuyComment c join fetch c.member

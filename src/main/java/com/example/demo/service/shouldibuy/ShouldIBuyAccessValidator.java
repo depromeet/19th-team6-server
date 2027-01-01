@@ -4,6 +4,7 @@ import com.example.demo.entity.report.ReportTargetType;
 import com.example.demo.entity.shouldibuy.ShouldIBuyPost;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
 import com.example.demo.global.exception.BusinessException;
+import com.example.demo.repository.member.MemberBlockRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyPostRepository;
 import com.example.demo.repository.shouldibuy.ShouldIBuyShareRepository;
 import com.example.demo.service.report.ReportVisibility;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *     <li>커뮤니티 공개가 아닌 글을 작성자 · 멤버가 아닌 사람이 열면 403(S002).</li>
  *     <li>신고가 {@link ReportVisibility#HIDE_THRESHOLD} 건 이상 쌓인 커뮤니티 공개 글은 작성자 · 멤버가 아니면 404(S001).</li>
+ *     <li>커뮤니티 사용자로 볼 때 내가 차단한 사람의 글이면 404(S001). 같은 그룹 멤버로 볼 때는 차단과 상관없이 그대로다.</li>
  * </ul>
  */
 @Component
@@ -24,6 +26,7 @@ class ShouldIBuyAccessValidator {
     private final ShouldIBuyPostRepository postRepository;
     private final ShouldIBuyShareRepository shareRepository;
     private final ReportVisibility reportVisibility;
+    private final MemberBlockRepository blockRepository;
 
     /** 작성자를 fetch join 한 글과 보는 사람의 종류. 없거나 삭제됐으면 404, 접근할 수 없으면 403. */
     ShouldIBuyAccess getAccess(Long postId, Long memberId) {
@@ -45,7 +48,7 @@ class ShouldIBuyAccessValidator {
         }
         if (Boolean.TRUE.equals(post.getCommunityPublic())) {
             if (reportVisibility.isHidden(ReportTargetType.SHOULD_I_BUY, post.getId(), post.getAuthor().getId(),
-                    memberId)) {
+                    memberId) || blockRepository.existsByBlockerIdAndBlockedId(memberId, post.getAuthor().getId())) {
                 throw new BusinessException(ShouldIBuyErrorCode.SHOULD_I_BUY_NOT_FOUND);
             }
             return ShouldIBuyViewer.COMMUNITY;

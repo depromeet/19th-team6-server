@@ -18,7 +18,7 @@ public interface CommunityBookmarkRepository extends JpaRepository<CommunityBook
     int deleteByMemberIdAndPostId(@Param("memberId") Long memberId, @Param("postId") Long postId);
 
     /**
-     * 내 북마크 (북마크한 시각 최신순, 글 포함). 삭제된 글, 신고가 threshold 건 이상 쌓인 남의 글은 빠진다.
+     * 내 북마크 (북마크한 시각 최신순, 글 포함). 삭제된 글, 신고가 threshold 건 이상 쌓인 남의 글, 내가 차단한 사람의 글은 빠진다.
      * 커서는 북마크의 (created_at, id).
      */
     @Query("""
@@ -27,6 +27,8 @@ public interface CommunityBookmarkRepository extends JpaRepository<CommunityBook
               and (p.author.id = :memberId or (select count(r) from Report r
                     where r.targetType = com.example.demo.entity.report.ReportTargetType.COMMUNITY_POST
                       and r.targetId = p.id) < :threshold)
+              and not exists (select 1 from MemberBlock mb
+                              where mb.blocker.id = :memberId and mb.blocked.id = p.author.id)
               and (b.createdAt < :cursorAt or (b.createdAt = :cursorAt and b.id < :idLimit))
             order by b.createdAt desc, b.id desc
             """)

@@ -10,11 +10,12 @@ import java.util.List;
  * isPostAuthor · voteChanged 도 false 로 둔다 (누가 썼는지 드러나지 않게).
  * 작성자가 탈퇴한 댓글(답글이 남아 있을 때만 남는다)은 deleted 자리표시로, 작성자는 "탈퇴한 뭉치" 이고
  * 그룹 · 투표 · 내용 · 사진을 비운다.
+ * 커뮤니티에서 볼 때 내가 차단한 사람의 댓글(보이는 답글이 있을 때만 남는다)은 blocked 자리표시로, 작성자 · 그룹 · 투표 · 내용 · 사진을 비운다.
  */
 public record CommentResponse(
         @Schema(description = "댓글 id", example = "100")
         Long id,
-        @Schema(description = "작성자 (isPrivate 이면 null)", nullable = true)
+        @Schema(description = "작성자 (isPrivate · blocked 이면 null)", nullable = true)
         ShouldIBuyAuthorResponse author,
         @Schema(description = "글 작성자가 쓴 댓글인지 (isPrivate 이면 false)", example = "false")
         boolean isPostAuthor,
@@ -33,9 +34,12 @@ public record CommentResponse(
         @Schema(description = "작성자가 탈퇴한 댓글 자리표시인지 (답글이 있을 때만 남음, 작성자 \"탈퇴한 뭉치\", 내용 · 사진 비움)",
                 example = "false")
         boolean deleted,
-        @Schema(description = "내용 (isPrivate · deleted 이거나 사진만 있으면 null)", nullable = true)
+        @Schema(description = "커뮤니티에서 볼 때 내가 차단한 사람의 댓글 자리표시인지 (\"차단한 유저의 댓글이에요\", 답글이 있을 때만 남음, 작성자 null)",
+                example = "false")
+        boolean blocked,
+        @Schema(description = "내용 (isPrivate · deleted · blocked 이거나 사진만 있으면 null)", nullable = true)
         String content,
-        @Schema(description = "사진 (isPrivate · deleted 이면 빈 목록)")
+        @Schema(description = "사진 (isPrivate · deleted · blocked 이면 빈 목록)")
         List<String> imageUrls,
         @Schema(description = "작성 시각 (한국 시간)")
         LocalDateTime createdAt,

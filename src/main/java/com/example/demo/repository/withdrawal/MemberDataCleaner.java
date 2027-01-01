@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
  *         커뮤니티는 soft delete 해서 "삭제된 댓글" 자리표시 아래 답글이 남고, 살까말까는 행을 살려 둔 채 작성자가 탈퇴한 댓글로
  *         deleted 자리표시(작성자 "탈퇴한 뭉치") 아래 답글이 남는다. 이미 삭제했던 댓글은 삭제된 그대로 둔다.</li>
  *     <li>채팅: 메시지(글 · 사진 · 결산)는 그대로 남긴다. 작성자는 익명화된 회원 행이라 "탈퇴한 뭉치", 프로필 사진 null 로 보인다.</li>
- *     <li>내가 한 신고, 약관 동의 기록도 지운다. 의견(feedback)은 남긴다.</li>
+ *     <li>내가 한 신고, 약관 동의 기록, 차단 기록(내가 한 것 · 당한 것)도 지운다. 의견(feedback)은 남긴다.</li>
  * </ul>
  */
 @Repository
@@ -111,6 +111,7 @@ public class MemberDataCleaner {
             "delete from community_bookmark where member_id = :memberId",
             "delete from notification_setting where member_id = :memberId",
             "delete from report where reporter_id = :memberId",
+            "delete from member_block where blocker_id = :memberId or blocked_id = :memberId",
             "delete from terms_agreement where member_id = :memberId",
             "delete from refresh_token where member_id = :memberId"
     );

@@ -19,6 +19,7 @@ import com.example.demo.exception.community.CommunityErrorCode;
 import com.example.demo.exception.member.MemberErrorCode;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
 import com.example.demo.global.exception.BusinessException;
+import com.example.demo.repository.member.MemberBlockRepository;
 import com.example.demo.repository.member.MemberRepository;
 import com.example.demo.repository.shouldibuy.MemberGroupRow;
 import com.example.demo.repository.shouldibuy.ShouldIBuyCommentRepository;
@@ -51,8 +52,10 @@ import org.springframework.transaction.annotation.Transactional;
  *     <li>작성할 때 작성자의 현재 투표를 스냅샷으로 저장하고, 지금 투표와 다르면 voteChanged 로 표시한다.</li>
  *     <li>작성자가 탈퇴한 댓글은 다른 사람의 답글이 달린 것만 남아 있고(탈퇴할 때 내용을 비운다), deleted 자리표시로 보여 준다.
  *         답글은 그대로 보이고, 보이는 답글이 없으면 목록에서 뺀다. 자리표시는 댓글 수에 넣지 않고 답글을 달 수 없다.</li>
+ *     <li>커뮤니티 사용자로 볼 때 내가 차단한 사람의 댓글은 나에게만 안 보인다: 답글이면 빠지고, 보이는 답글이 달린 댓글은
+ *         blocked 자리표시로 남기며 댓글 수에서도 뺀다. 작성자 · 그룹 멤버로 볼 때는 차단과 상관없이 그대로다.</li>
  * </ul>
- * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 접근 검사 / 댓글+작성자 / 사진 / 현재 투표 / 그룹).
+ * 조회는 댓글 수와 상관없이 쿼리 수가 일정하다 (글 · 접근 검사 / 댓글+작성자 / 사진 / 현재 투표 / 그룹 / 차단(커뮤니티로 볼 때)).
  */
 @Service
 @RequiredArgsConstructor
@@ -64,6 +67,7 @@ public class ShouldIBuyCommentService {
     private final ShouldIBuyShareRepository shareRepository;
     private final MemberRepository memberRepository;
     private final ShouldIBuyAccessValidator accessValidator;
+    private final MemberBlockRepository blockRepository;
     private final Clock clock;
 
     /** 오래된 순, 답글은 부모의 replies 안에. */
@@ -84,18 +88,22 @@ public class ShouldIBuyCommentService {
             }
         }
 
-        List<CommentResponse> responses = topLevel.stream()
-                .filter(parent -> !isWithdrawnPlaceholder(parent) || repliesByParent.containsKey(parent.getId()))
-                .map(parent -> {
-                    boolean parentIsPrivate = !context.canSee(parent);
-                    List<CommentResponse> replies = repliesByParent.getOrDefault(parent.getId(), List.of()).stream()
-                            .map(reply -> context.toResponse(reply, parentIsPrivate || !context.canSee(reply), List.of()))
-                            .toList();
-                    return context.toResponse(parent, parentIsPrivate, replies);
-                })
-                .toList();
-        long placeholders = topLevel.stream().filter(ShouldIBuyCommentService::isWithdrawnPlaceholder).count();
-        return new CommentListResponse(comments.size() - placeholders, responses);
+        List<CommentResponse> responses = new ArrayList<>();
+        for (ShouldIBuyComment parent : topLevel) {
+            boolean parentIsPrivate = !context.canSee(parent);
+            List<CommentResponse> replies = repliesByParent.getOrDefault(parent.getId(), List.of()).stream()
+                    .filter(reply -> !context.isBlocked(reply))
+                    .map(reply -> context.toResponse(reply, parentIsPrivate || !context.canSee(reply), List.of()))
+                    .toList();
+            boolean placeholder = isWithdrawnPlaceholder(parent) || context.isBlocked(parent);
+            if (!placeholder || !replies.isEmpty()) {
+                responses.add(context.toResponse(parent, parentIsPrivate, replies));
+            }
+        }
+        long commentCount = comments.stream()
+                .filter(comment -> !isWithdrawnPlaceholder(comment) && !context.isBlocked(comment))
+                .count();
+        return new CommentListResponse(commentCount, responses);
     }
 
     /** 댓글 / 답글 작성. 답글의 답글, 다른 글의 댓글에 다는 답글은 400. */
@@ -141,7 +149,7 @@ public class ShouldIBuyCommentService {
                                     boolean communityView) {
         if (comments.isEmpty()) {
             return new ViewContext(post.getAuthor().getId(), viewerId, communityView, Map.of(), Map.of(), Map.of(),
-                    Set.of());
+                    Set.of(), Set.of());
         }
         List<Long> commentIds = comments.stream().map(ShouldIBuyComment::getId).toList();
         Set<Long> writerIds = comments.stream().map(comment -> comment.getMember().getId()).collect(Collectors.toSet());
@@ -160,8 +168,10 @@ public class ShouldIBuyCommentService {
         Set<Long> viewerGroupIds = groupsByMember.getOrDefault(viewerId, List.of()).stream()
                 .map(MemberGroupRow::groupId)
                 .collect(Collectors.toSet());
+        // 차단은 커뮤니티로 볼 때만 적용한다 (그룹 멤버 · 작성자로 볼 때는 그대로)
+        Set<Long> blockedMemberIds = communityView ? blockRepository.findBlockedIdsAmong(viewerId, writerIds) : Set.of();
         return new ViewContext(post.getAuthor().getId(), viewerId, communityView, images, currentVotes,
-                groupsByMember, viewerGroupIds);
+                groupsByMember, viewerGroupIds, blockedMemberIds);
     }
 
     /** 작성자가 탈퇴한 댓글 (남의 답글이 달려서 내용만 비우고 남겨 둔 자리표시) */
@@ -187,8 +197,14 @@ public class ShouldIBuyCommentService {
             Map<Long, List<String>> images,
             Map<Long, MyVoteResponse> currentVotes,
             Map<Long, List<MemberGroupRow>> groupsByMember,
-            Set<Long> viewerGroupIds
+            Set<Long> viewerGroupIds,
+            Set<Long> blockedMemberIds
     ) {
+
+        /** 커뮤니티로 볼 때 내가 차단한 사람이 쓴 댓글 */
+        boolean isBlocked(ShouldIBuyComment comment) {
+            return blockedMemberIds.contains(comment.getMember().getId());
+        }
 
         /** MEMBERS_ONLY: 댓글 작성자, 글 작성자, 공유 그룹 중 댓글 작성자와 함께 속한 그룹이 있는 사람만 */
         boolean canSee(ShouldIBuyComment comment) {
@@ -205,13 +221,17 @@ public class ShouldIBuyCommentService {
         CommentResponse toResponse(ShouldIBuyComment comment, boolean isPrivate, List<CommentResponse> replies) {
             Long writerId = comment.getMember().getId();
             boolean isMine = viewerId.equals(writerId);
+            if (isBlocked(comment)) {
+                return new CommentResponse(comment.getId(), null, false, false, List.of(), null, false,
+                        comment.getVisibility(), false, false, true, null, List.of(), comment.getCreatedAt(), replies);
+            }
             if (isPrivate) {
                 return new CommentResponse(comment.getId(), null, false, isMine, List.of(), null, false,
-                        comment.getVisibility(), true, false, null, List.of(), comment.getCreatedAt(), replies);
+                        comment.getVisibility(), true, false, false, null, List.of(), comment.getCreatedAt(), replies);
             }
             if (isWithdrawnPlaceholder(comment)) {
                 return new CommentResponse(comment.getId(), ShouldIBuyAuthorResponse.from(comment.getMember()), false,
-                        false, List.of(), null, false, comment.getVisibility(), false, true, null, List.of(),
+                        false, List.of(), null, false, comment.getVisibility(), false, true, false, null, List.of(),
                         comment.getCreatedAt(), replies);
             }
             MyVoteResponse snapshot = snapshotOf(comment);
@@ -226,6 +246,7 @@ public class ShouldIBuyCommentService {
                     snapshot,
                     voteChanged,
                     comment.getVisibility(),
+                    false,
                     false,
                     false,
                     comment.getContent(),

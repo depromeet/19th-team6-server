@@ -379,7 +379,8 @@ class CommunityCommentReportJpaTest {
         long large = countQueries(() -> assertThat(commentService.getComments(postId, third).comments())
                 .hasSize(12));
 
-        assertThat(large).isEqualTo(small).isLessThanOrEqualTo(6);
+        // 글 · 글 신고 수 · 글 작성자 차단 여부 / 댓글+작성자 / 사진 / 댓글 신고 / 차단한 작성자 / 댓글 수
+        assertThat(large).isEqualTo(small).isLessThanOrEqualTo(8);
 
         long commented = countQueries(() -> feedService.getMyCommentedPosts(viewerId, null, 20));
         assertThat(commented).isLessThanOrEqualTo(4);

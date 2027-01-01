@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * 신고가 threshold 건 이상 쌓인 글은 작성자(viewerId) 본인이 아니면 목록에서 빠진다 (내 글 목록은 모두 내 글이라 조건 없음).
+ * viewerId 가 차단한 사람의 글도 빠진다 (피드 · 검색 · 내가 댓글 단 글).
  * 목록은 모두 (created_at, id) 내림차순 커서로 읽는다. 커서 다음 = created_at 이 cursorAt 보다 이르거나,
  * 같으면 id 가 idLimit 보다 작은 글. 첫 페이지는 cursorAt 을 아주 먼 미래로 넘긴다.
  * 삭제된 글은 @SQLRestriction 으로 빠지지만 조인 경로에서도 확실히 빠지도록 deletedAt 조건을 함께 둔다.
@@ -31,6 +32,8 @@ public interface CommunityPostRepository extends JpaRepository<CommunityPost, Lo
               and (p.author.id = :viewerId or (select count(r) from Report r
                     where r.targetType = com.example.demo.entity.report.ReportTargetType.COMMUNITY_POST
                       and r.targetId = p.id) < :threshold)
+              and not exists (select 1 from MemberBlock mb
+                              where mb.blocker.id = :viewerId and mb.blocked.id = p.author.id)
               and (p.createdAt < :cursorAt or (p.createdAt = :cursorAt and p.id < :idLimit))
             order by p.createdAt desc, p.id desc
             """)
@@ -61,6 +64,8 @@ public interface CommunityPostRepository extends JpaRepository<CommunityPost, Lo
               and (p.author.id = :viewerId or (select count(r) from Report r
                     where r.targetType = com.example.demo.entity.report.ReportTargetType.COMMUNITY_POST
                       and r.targetId = p.id) < :threshold)
+              and not exists (select 1 from MemberBlock mb
+                              where mb.blocker.id = :viewerId and mb.blocked.id = p.author.id)
               and (p.createdAt < :cursorAt or (p.createdAt = :cursorAt and p.id < :idLimit))
             order by p.createdAt desc, p.id desc
             """)
@@ -82,6 +87,8 @@ public interface CommunityPostRepository extends JpaRepository<CommunityPost, Lo
               and (p.author.id = :viewerId or (select count(r) from Report r
                     where r.targetType = com.example.demo.entity.report.ReportTargetType.COMMUNITY_POST
                       and r.targetId = p.id) < :threshold)
+              and not exists (select 1 from MemberBlock mb
+                              where mb.blocker.id = :viewerId and mb.blocked.id = p.author.id)
             group by p.id
             having max(c.createdAt) < :cursorAt or (max(c.createdAt) = :cursorAt and p.id < :idLimit)
             order by max(c.createdAt) desc, p.id desc

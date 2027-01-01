@@ -18,6 +18,7 @@ public interface CommunityCommentApi {
             오래된 순이고 답글은 부모의 replies 안에 있습니다 (1단계).
             답글이 남아 있는 삭제된 댓글은 isDeleted=true("삭제된 댓글입니다"), 신고로 숨겨진 댓글은 isHidden=true 자리표시로 내려갑니다.
             답글이 없으면 자리표시 없이 빠집니다. 신고로 숨겨진 댓글도 작성자 본인에게는 그대로 보입니다.
+            내가 차단한 사람의 댓글은 답글이 있으면 blocked=true 자리표시("차단한 유저의 댓글이에요"), 없으면 빠지고, 답글이면 빠집니다 (commentCount 에서도 제외).
             """)
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
