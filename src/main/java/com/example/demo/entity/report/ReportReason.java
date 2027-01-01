@@ -16,6 +16,14 @@ public enum ReportReason {
     PLAGIARISM,
     /** 개인정보 노출 */
     PRIVACY,
+    /** 의심스러운 링크 */
+    SUSPICIOUS_LINK,
+    /** 부적절한 사진 */
+    INAPPROPRIATE_PHOTO,
+    /** 괴롭힘/따돌림 */
+    HARASSMENT,
+    /** 혐오/차별 */
+    HATE,
     /** 기타 */
     ETC
 }

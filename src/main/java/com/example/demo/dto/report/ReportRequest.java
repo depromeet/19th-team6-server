@@ -17,7 +17,8 @@ public record ReportRequest(
 
         @Schema(description = """
                 사유: AD(광고/홍보) / SPAM(도배/스팸) / ABUSE(욕설/비방) / OBSCENE(음란/선정적) / FALSE_INFO(거짓 정보) /
-                PLAGIARISM(사진/글 도용) / PRIVACY(개인정보 노출) / ETC(기타)""", example = "SPAM")
+                PLAGIARISM(사진/글 도용) / PRIVACY(개인정보 노출) / SUSPICIOUS_LINK(의심스러운 링크) /
+                INAPPROPRIATE_PHOTO(부적절한 사진) / HARASSMENT(괴롭힘/따돌림) / HATE(혐오/차별) / ETC(기타)""", example = "SPAM")
         @NotNull(message = "신고 사유를 선택해 주세요.")
         ReportReason reason
 ) {
