@@ -72,7 +72,9 @@ public class ReportService {
                     .getId();
             case SHOULD_I_BUY -> getVisibleShouldIBuy(targetId, reporterId).getAuthor().getId();
             case SHOULD_I_BUY_COMMENT -> {
+                // 작성자가 탈퇴한 자리표시 댓글은 신고할 대상이 없다
                 ShouldIBuyComment comment = shouldIBuyCommentRepository.findById(targetId)
+                        .filter(found -> !found.getMember().isWithdrawn())
                         .orElseThrow(ReportService::notFound);
                 getVisibleShouldIBuy(comment.getShouldIBuyPost().getId(), reporterId);
                 yield comment.getMember().getId();

@@ -9,14 +9,15 @@ import org.springframework.stereotype.Repository;
 /**
  * 탈퇴한 회원의 개인 데이터와 작성한 콘텐츠를 지운다 (애플 가이드라인: 다른 사람에게 공유한 글 · 사진도 삭제).
  * 이미 soft delete 된 행(@SQLRestriction 으로 안 보이는 행)까지 지우려고 네이티브 쿼리로 FK 순서대로 지운다.
- * 호출 전에 다른 사람 글의 투표 수 캐시는 서비스가 먼저 줄여 둬야 하고, S3 에서 지울 사진 주소는 {@link #findImageUrlsOf} 로 먼저 모아야 한다.
+ * S3 에서 지울 사진 주소는 호출 전에 {@link #findImageUrlsOf} 로 먼저 모아야 한다.
  * <ul>
  *     <li>내 살까말까 · 커뮤니티 글: 달린 다른 사람의 댓글 · 투표 · 북마크와 함께 물리 삭제. 살까말까를 담은 채팅 카드는 FK 를 비워
  *         삭제된 카드로, 소비 공유 카드는 연결 행만 지워서 삭제된 카드(deleted=true)로 보인다.</li>
- *     <li>다른 사람 글에 단 내 댓글 · 답글: 물리 삭제. 다른 사람의 답글이 달린 내 댓글만 행을 남기고 내용 · 사진을 비워 soft delete 한다
- *         (커뮤니티는 "삭제된 댓글" 자리표시 아래 답글이 남고, 살까말까는 기존 삭제처럼 답글이 목록에서 빠진다).</li>
- *     <li>채팅: 행은 남기고(시스템 메시지 · 순서 유지) 내용 · 사진 · 결산 데이터를 비운다. 작성자는 익명화된 회원 행이라
- *         "탈퇴한 뭉치", TEXT · IMAGE · MONTHLY_RECAP 은 응답에서 deleted 로 보인다.</li>
+ *     <li>다른 사람 글에 한 내 투표: 남긴다 (투표 수 캐시도 그대로). 투표자는 익명화된 회원 행이라 누구인지 드러나지 않는다.</li>
+ *     <li>다른 사람 글에 단 내 댓글 · 답글: 물리 삭제. 다른 사람의 답글이 달린 내 댓글만 행을 남기고 내용 · 사진을 비운다.
+ *         커뮤니티는 soft delete 해서 "삭제된 댓글" 자리표시 아래 답글이 남고, 살까말까는 행을 살려 둔 채 작성자가 탈퇴한 댓글로
+ *         deleted 자리표시(작성자 "탈퇴한 뭉치") 아래 답글이 남는다. 이미 삭제했던 댓글은 삭제된 그대로 둔다.</li>
+ *     <li>채팅: 메시지(글 · 사진 · 결산)는 그대로 남긴다. 작성자는 익명화된 회원 행이라 "탈퇴한 뭉치", 프로필 사진 null 로 보인다.</li>
  *     <li>내가 한 신고, 약관 동의 기록도 지운다. 의견(feedback)은 남긴다.</li>
  * </ul>
  */
@@ -38,7 +39,7 @@ public class MemberDataCleaner {
     private static final String COMMUNITY_PARENTS_WITH_REPLIES =
             "select parent_id from (select parent_id from community_comment where parent_id is not null) replied";
 
-    /** S3 에서 지울 내가 올린 사진 주소 (살까말까 상품 · 댓글, 커뮤니티 글 · 댓글, 채팅, 프로필). 외부 주소도 섞여 있다. */
+    /** S3 에서 지울 내가 올린 사진 주소 (살까말까 상품 · 댓글, 커뮤니티 글 · 댓글, 프로필). 채팅 사진은 남긴다. 외부 주소도 섞여 있다. */
     private static final String MY_IMAGE_URLS = """
             select i.image_url from should_i_buy_product_image i
               join should_i_buy_product p on p.id = i.product_id
@@ -57,15 +58,12 @@ public class MemberDataCleaner {
               join community_comment c on c.id = i.comment_id
              where c.member_id = :memberId
             union all
-            select image_url from chat_message where sender_id = :memberId and image_url is not null
-            union all
             select profile_image_url from member where id = :memberId and profile_image_url is not null
             """;
 
     /** 실행 순서가 곧 FK 순서다. */
     private static final List<String> STATEMENTS = List.of(
-            // 살까말까: 내가 한 투표 (다른 사람 글의 투표 수 캐시는 서비스가 먼저 줄인다) + 내 글에 달린 투표
-            "delete from should_i_buy_vote where member_id = :memberId",
+            // 살까말까: 내 글에 달린 투표 (다른 사람 글에 한 내 투표는 투표 수와 함께 남긴다)
             "delete from should_i_buy_vote where should_i_buy_post_id in (" + MY_POSTS + ")",
             // 내 글에 달린 댓글 (답글 → 원댓글 순서로, 사진 먼저)
             "delete from should_i_buy_comment_image where comment_id in (" + COMMENTS_ON_MY_POSTS + ")",
@@ -78,13 +76,14 @@ public class MemberDataCleaner {
             "delete from should_i_buy_product_image where product_id in (" + MY_PRODUCTS + ")",
             "delete from should_i_buy_product where should_i_buy_post_id in (" + MY_POSTS + ")",
             "delete from should_i_buy_post where author_id = :memberId",
-            // 다른 사람 살까말까에 단 내 댓글: 사진 → 답글 → 답글 없는 댓글 순으로 지우고, 남의 답글이 달린 댓글은 비워서 soft delete
+            // 다른 사람 살까말까에 단 내 댓글: 사진 → 답글 → 답글 없는 댓글 순으로 지우고, 남의 답글이 달린 댓글은 비워서 남긴다
+            // (deleted_at 은 건드리지 않는다: 살아 있는 행이 작성자 탈퇴로 자리표시가 되고, 이미 삭제한 댓글은 삭제된 그대로)
             "delete from should_i_buy_comment_image where comment_id in (" + MY_SHOULD_I_BUY_COMMENTS + ")",
             "delete from should_i_buy_comment where member_id = :memberId and parent_id is not null",
             "delete from should_i_buy_comment where member_id = :memberId and id not in ("
                     + SHOULD_I_BUY_PARENTS_WITH_REPLIES + ")",
-            "update should_i_buy_comment set content = null, voted_type = null, voted_product_id = null,"
-                    + " deleted_at = coalesce(deleted_at, :now) where member_id = :memberId",
+            "update should_i_buy_comment set content = null, voted_type = null, voted_product_id = null"
+                    + " where member_id = :memberId",
             // 커뮤니티: 내 글 (달린 댓글 · 북마크 포함)
             "delete from community_comment_image where comment_id in"
                     + " (select id from community_comment where post_id in (" + MY_COMMUNITY_POSTS + "))",
@@ -100,9 +99,6 @@ public class MemberDataCleaner {
                     + COMMUNITY_PARENTS_WITH_REPLIES + ")",
             "update community_comment set content = null, deleted_at = coalesce(deleted_at, :now)"
                     + " where member_id = :memberId",
-            // 채팅: 행 · 시스템 메시지는 남기고 내용 · 사진 · 결산 데이터를 비운다 (카드 미리보기 문구도 비운다)
-            "update chat_message set content = null, image_url = null, recap_month = null, recap_saved_amount = null"
-                    + " where sender_id = :memberId",
             // 가계부
             "delete from chat_message_transaction where transaction_id in (" + MY_TRANSACTIONS + ")",
             "delete from transaction_share where transaction_id in (" + MY_TRANSACTIONS + ")",
@@ -132,7 +128,7 @@ public class MemberDataCleaner {
     /**
      * 영속성 컨텍스트를 먼저 flush 하고, 끝나면 비운다 (지운 행이 컨텍스트에 남지 않게).
      *
-     * @param now 남기는 댓글의 soft delete 시각 (Clock(Asia/Seoul) 기준)
+     * @param now 남기는 커뮤니티 댓글의 soft delete 시각 (Clock(Asia/Seoul) 기준)
      */
     public void deleteAllOf(Long memberId, LocalDateTime now) {
         entityManager.flush();
