@@ -22,6 +22,7 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
 import com.example.demo.entity.shouldibuy.ShouldIBuyType;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyResultBannerResponse;
 import com.example.demo.dto.shouldibuy.VoteChoice;
 import com.example.demo.dto.shouldibuy.VoteRequest;
 import com.example.demo.exception.shouldibuy.ShouldIBuyErrorCode;
@@ -121,6 +122,22 @@ class ShouldIBuyControllerTest {
                 .andExpect(jsonPath("$.data.groupItems").isArray())
                 .andExpect(jsonPath("$.data.mineItems").isArray());
         verify(shouldIBuyService).getList(MEMBER_ID);
+    }
+
+    @Test
+    void 홈_결과_배너() throws Exception {
+        given(shouldIBuyService.getResultBanners(MEMBER_ID)).willReturn(List.of(new ShouldIBuyResultBannerResponse(
+                12L, ShouldIBuyType.CHOICE, "감귤 철이긴가...", java.time.LocalDateTime.of(2027, 1, 1, 9, 0))));
+
+        mockMvc.perform(auth(get("/api/v1/should-i-buys/result-banners")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].shouldIBuyId").value(12))
+                .andExpect(jsonPath("$.data[0].type").value("CHOICE"))
+                .andExpect(jsonPath("$.data[0].title").value("감귤 철이긴가..."))
+                .andExpect(jsonPath("$.data[0].closedAt").value("2027-01-01T09:00:00+09:00"));
+        verify(shouldIBuyService).getResultBanners(MEMBER_ID);
+
+        mockMvc.perform(get("/api/v1/should-i-buys/result-banners")).andExpect(status().isUnauthorized());
     }
 
     @Test

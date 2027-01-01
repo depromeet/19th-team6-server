@@ -86,6 +86,18 @@ public interface ShouldIBuyPostRepository extends JpaRepository<ShouldIBuyPost, 
                                               @Param("open") ShouldIBuyStatus open,
                                               @Param("now") LocalDateTime now);
 
+    /** 홈 결과 배너: 마감 시간이 지났는데 아직 결정하지 않은 내 글 (최근 마감순, pageable 로 개수 제한) */
+    @Query("""
+            select p from ShouldIBuyPost p
+            where p.author.id = :memberId and p.deletedAt is null
+              and p.status = :open and p.closesAt <= :now
+            order by p.closesAt desc, p.id desc
+            """)
+    List<ShouldIBuyPost> findRecentPendingDecisions(@Param("memberId") Long memberId,
+                                                    @Param("open") ShouldIBuyStatus open,
+                                                    @Param("now") LocalDateTime now,
+                                                    Pageable pageable);
+
     /**
      * 통계: 기간 [from, to) 에 결정한 내 글. 결정 시각은 closedAt, 비어 있으면(예전 데이터) closesAt 으로 본다.
      */
