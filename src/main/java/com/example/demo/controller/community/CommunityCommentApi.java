@@ -27,7 +27,7 @@ public interface CommunityCommentApi {
     })
     ApiResponse<CommunityCommentListResponse> getComments(Long memberId, Long postId);
 
-    @Operation(summary = "댓글 · 답글 작성", description = "내용 0~300자 + 사진 0~3장 (둘 다 비면 400). 답글은 parentId (답글의 답글은 400). 커뮤니티 닉네임이 없으면 409.")
+    @Operation(summary = "댓글 · 답글 작성", description = "내용 0~300자 + 사진 0~3장 (둘 다 비면 400). 답글은 parentId. 답글에 답글을 달면 최상위 댓글 아래(1단계)에 저장하고 mention 으로 답한 사람을 보여 준다 (다른 글 · 삭제된 댓글 · 부모가 삭제된 답글은 400). 커뮤니티 닉네임이 없으면 409.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "작성 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "C001 입력값 오류 · 빈 댓글 / P006 잘못된 부모 댓글",

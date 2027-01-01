@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.demo.dto.community.CommunityAuthorResponse;
+import com.example.demo.dto.community.CommunityCommentMentionResponse;
 import com.example.demo.dto.community.CommunityCommentCreateRequest;
 import com.example.demo.dto.community.CommunityCommentListResponse;
 import com.example.demo.dto.community.CommunityCommentResponse;
@@ -47,7 +48,8 @@ class CommunityCommentControllerTest {
     private static final long MEMBER_ID = 7L;
     private static final LocalDateTime AT = LocalDateTime.of(2026, 12, 27, 12, 0);
     private static final CommunityCommentResponse REPLY = new CommunityCommentResponse(101L,
-            new CommunityAuthorResponse(8L, "작성자", null), true, false, false, false, false, "답글", List.of(), AT, List.of());
+            new CommunityAuthorResponse(8L, "작성자", null), new CommunityCommentMentionResponse(7L, "구경꾼"), true, false,
+            false, false, false, "답글", List.of(), AT, List.of());
 
     @Autowired
     private MockMvc mockMvc;

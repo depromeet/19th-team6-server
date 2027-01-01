@@ -28,13 +28,27 @@ class ShouldIBuyCommentTest {
     }
 
     @Test
-    void 답글에는_답글을_달_수_없다() {
+    void 답글의_부모는_최상위_댓글이어야_한다() {
         ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
         ShouldIBuyComment reply = comment(101L, post, comment(100L, post, null));
 
         assertThatThrownBy(() -> ShouldIBuyComment.create(post, reply, writer, "답글의 답글", CommentVisibility.ALL,
                 null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 멘션은_답글에만_남길_수_있다() {
+        ShouldIBuyPost post = post(1L, ShouldIBuyType.BUY_OR_NOT);
+        ShouldIBuyComment parent = comment(100L, post, null);
+
+        assertThatThrownBy(() -> ShouldIBuyComment.create(post, null, writer, writer, "멘션", CommentVisibility.ALL,
+                null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        ShouldIBuyComment reply = ShouldIBuyComment.create(post, parent, writer, writer, "멘션", CommentVisibility.ALL,
+                null, null, null);
+        assertThat(reply.getParent()).isSameAs(parent);
+        assertThat(reply.getMentionedMember()).isSameAs(writer);
     }
 
     @Test

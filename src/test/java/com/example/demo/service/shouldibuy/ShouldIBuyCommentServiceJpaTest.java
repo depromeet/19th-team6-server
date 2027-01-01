@@ -273,13 +273,73 @@ class ShouldIBuyCommentServiceJpaTest {
     // ---- 답글 제한 / 입력 ----
 
     @Test
-    void 답글의_답글과_다른_글의_댓글에는_답글을_달_수_없다() {
+    void 답글에_답글을_달면_최상위_댓글_아래에_저장하고_답한_사람을_멘션한다() {
+        Long parentId = write(friendId, "부모", List.of(), CommentVisibility.ALL, null).id();
+        Long replyId = write(otherId, "답글", List.of(), CommentVisibility.ALL, parentId).id();
+
+        CommentResponse created = write(friendId, "답글의 답글", List.of(), CommentVisibility.ALL, replyId);
+
+        assertThat(created.mention().memberId()).isEqualTo(otherId);
+        assertThat(created.mention().nickname()).isEqualTo("other");
+        assertThat(jdbcTemplate.queryForObject("select parent_id from should_i_buy_comment where id = ?", Long.class,
+                created.id())).isEqualTo(parentId);
+        assertThat(jdbcTemplate.queryForObject("select mentioned_member_id from should_i_buy_comment where id = ?",
+                Long.class, created.id())).isEqualTo(otherId);
+        CommentResponse parent = only(authorId);
+        assertThat(parent.mention()).isNull();
+        assertThat(parent.replies()).extracting(CommentResponse::id).containsExactly(replyId, created.id());
+        assertThat(parent.replies().get(0).mention()).isNull();
+        assertThat(parent.replies().get(1).mention().nickname()).isEqualTo("other");
+        assertThat(parent.replies().get(1).replies()).isEmpty();
+        assertCount(3);
+    }
+
+    @Test
+    void 최상위_댓글에_단_답글은_멘션이_없다() {
+        Long parentId = write(friendId, "부모", List.of(), CommentVisibility.ALL, null).id();
+
+        assertThat(write(otherId, "답글", List.of(), CommentVisibility.ALL, parentId).mention()).isNull();
+        assertThat(only(friendId).replies()).singleElement().satisfies(reply -> assertThat(reply.mention()).isNull());
+    }
+
+    @Test
+    void 멘션_대상이_탈퇴하면_탈퇴한_뭉치로_보인다() {
+        Long parentId = write(friendId, "부모", List.of(), CommentVisibility.ALL, null).id();
+        Long replyId = write(otherId, "답글", List.of(), CommentVisibility.ALL, parentId).id();
+        write(friendId, "답글의 답글", List.of(), CommentVisibility.ALL, replyId);
+
+        commentService.delete(postId, replyId, otherId);
+        tx.executeWithoutResult(status -> em.find(Member.class, otherId).withdraw(NOW));
+
+        assertThat(only(authorId).replies()).singleElement().satisfies(reply -> {
+            assertThat(reply.mention().memberId()).isEqualTo(otherId);
+            assertThat(reply.mention().nickname()).isEqualTo(Member.WITHDRAWN_NICKNAME);
+        });
+    }
+
+    @Test
+    void 가려진_답글은_멘션도_비운다() {
+        Long parentId = write(friendId, "부모", List.of(), CommentVisibility.ALL, null).id();
+        Long replyId = write(authorId, "답글", List.of(), CommentVisibility.ALL, parentId).id();
+        write(friend2Id, SECRET, List.of(), CommentVisibility.MEMBERS_ONLY, replyId);
+
+        CommentResponse hidden = only(otherId).replies().get(1);
+        assertThat(hidden.isPrivate()).isTrue();
+        assertThat(hidden.mention()).isNull();
+        assertThat(only(friendId).replies().get(1).mention().nickname()).isEqualTo("author");
+    }
+
+    @Test
+    void 다른_글의_댓글_부모가_삭제된_답글에는_답글을_달_수_없다() {
         Long parentId = write(friendId, "부모", List.of(), CommentVisibility.ALL, null).id();
         Long replyId = write(otherId, "답글", List.of(), CommentVisibility.ALL, parentId).id();
         Long otherPost = createPost(List.of(groupA));
         Long otherPostComment = commentService.create(otherPost, friendId, request("다른 글", null)).id();
 
-        assertError(() -> commentService.create(postId, friendId, request("답글의 답글", replyId)),
+        assertError(() -> commentService.create(otherPost, friendId, request("다른 글의 답글", replyId)),
+                ShouldIBuyErrorCode.INVALID_PARENT_COMMENT);
+        commentService.delete(postId, parentId, friendId);
+        assertError(() -> commentService.create(postId, friendId, request("부모가 삭제된 답글의 답글", replyId)),
                 ShouldIBuyErrorCode.INVALID_PARENT_COMMENT);
         assertError(() -> commentService.create(postId, friendId, request("다른 글의 부모", otherPostComment)),
                 ShouldIBuyErrorCode.INVALID_PARENT_COMMENT);
@@ -345,12 +405,13 @@ class ShouldIBuyCommentServiceJpaTest {
         for (Long writer : List.of(friendId, friend2Id, otherId, authorId)) {
             Long parent = write(writer, "댓글", List.of("https://img/a", "https://img/b"), CommentVisibility.ALL,
                     null).id();
-            write(otherId, "답글", List.of(), CommentVisibility.MEMBERS_ONLY, parent);
+            Long reply = write(otherId, "답글", List.of(), CommentVisibility.MEMBERS_ONLY, parent).id();
+            write(writer, "답글의 답글", List.of(), CommentVisibility.ALL, reply);
         }
         write(friend2Id, "답글", List.of(), CommentVisibility.ALL, first);
         long many = countQueries(() -> commentService.getComments(postId, otherId));
 
-        assertThat(commentService.getComments(postId, otherId).commentCount()).isEqualTo(10);
+        assertThat(commentService.getComments(postId, otherId).commentCount()).isEqualTo(14);
         assertThat(many).isEqualTo(one);
     }
 

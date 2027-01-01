@@ -21,7 +21,7 @@ public record CommunityCommentCreateRequest(
              @Pattern(regexp = UrlRules.PATTERN, message = UrlRules.PATTERN_MESSAGE)
              @UploadedImageUrl String> imageUrls,
 
-        @Schema(description = "답글이면 부모 댓글 id (최상위 댓글만 가능)", example = "100", nullable = true)
+        @Schema(description = "답글이면 답할 댓글 id. 답글 id 를 주면 그 답글의 최상위 댓글 아래에 저장하고 답글 작성자를 mention 으로 남긴다", example = "100", nullable = true)
         Long parentId
 ) {
 

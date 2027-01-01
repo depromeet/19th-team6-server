@@ -121,7 +121,7 @@ class ShouldIBuyCommunityJpaTest {
 
     @AfterEach
     void tearDown() {
-        for (String table : List.of("should_i_buy_vote", "should_i_buy_comment_image", "report")) {
+        for (String table : List.of("should_i_buy_vote", "should_i_buy_comment_image", "report", "member_block")) {
             jdbcTemplate.update("delete from " + table);
         }
         jdbcTemplate.update("update should_i_buy_comment set parent_id = null");
@@ -221,6 +221,39 @@ class ShouldIBuyCommunityJpaTest {
                 .containsExactly("friend", "낯선사람", "author");
         assertThat(commentService.getComments(postId, authorId).comments()).extracting(c -> c.author().nickname())
                 .containsExactly("friend", "낯선사람", "author");
+    }
+
+    @Test
+    void 멘션은_작성자와_같은_닉네임_규칙이고_커뮤니티로_볼_때_차단한_사람이면_null() {
+        Long postId = create(List.of(groupA), true).shouldIBuy().id();
+        Long otherId = newMember("other", "다른커뮤");
+        Long parentId = commentService.create(postId, strangerId,
+                new CommentCreateRequest("낯선 댓글", null, CommentVisibility.ALL, null)).id();
+        Long friendReply = commentService.create(postId, friendId,
+                new CommentCreateRequest("친구 답글", null, CommentVisibility.ALL, parentId)).id();
+        Long otherReply = commentService.create(postId, otherId,
+                new CommentCreateRequest("다른 사람 답글", null, CommentVisibility.ALL, parentId)).id();
+        CommentResponse toFriend = commentService.create(postId, strangerId,
+                new CommentCreateRequest("친구에게", null, CommentVisibility.ALL, friendReply));
+        CommentResponse toOther = commentService.create(postId, friendId,
+                new CommentCreateRequest("다른 사람에게", null, CommentVisibility.ALL, otherReply));
+        assertThat(toFriend.mention().nickname()).isEqualTo("친구커뮤");
+        assertThat(toOther.mention().nickname()).isEqualTo("다른커뮤");
+
+        // 그룹 멤버가 보면 그룹 사람은 원래 닉네임, 커뮤니티 사람은 커뮤니티 닉네임
+        assertThat(mentions(postId, authorId)).containsExactly(null, null, "friend", "다른커뮤");
+        // 커뮤니티 사용자가 보면 모두 커뮤니티 닉네임
+        assertThat(mentions(postId, strangerId)).containsExactly(null, null, "친구커뮤", "다른커뮤");
+
+        tx.executeWithoutResult(status -> em.persist(com.example.demo.entity.member.MemberBlock.create(
+                em.find(Member.class, strangerId), em.find(Member.class, otherId))));
+
+        // 차단한 사람의 답글은 빠지고, 차단한 사람을 멘션한 답글은 남지만 mention 은 null
+        List<CommentResponse> replies = commentService.getComments(postId, strangerId).comments().get(0).replies();
+        assertThat(replies).extracting(CommentResponse::id).containsExactly(friendReply, toFriend.id(), toOther.id());
+        assertThat(replies.get(2).mention()).isNull();
+        // 그룹 멤버로 볼 때는 차단과 상관없다
+        assertThat(mentions(postId, authorId)).containsExactly(null, null, "friend", "다른커뮤");
     }
 
     @Test
@@ -426,6 +459,13 @@ class ShouldIBuyCommunityJpaTest {
         return new ShouldIBuyUpdateRequest("에어팟 살까 (수정)", null,
                 List.of(new ShouldIBuyProductUpdateRequest(product.id(), product.name(), product.price(),
                         product.linkUrl(), product.imageUrls())), groupIds, community);
+    }
+
+    /** 첫 최상위 댓글의 답글들의 멘션 닉네임 (없으면 null) */
+    private List<String> mentions(Long postId, Long viewerId) {
+        return commentService.getComments(postId, viewerId).comments().get(0).replies().stream()
+                .map(reply -> reply.mention() == null ? null : reply.mention().nickname())
+                .toList();
     }
 
     private Long newMember(String providerId, String communityNickname) {

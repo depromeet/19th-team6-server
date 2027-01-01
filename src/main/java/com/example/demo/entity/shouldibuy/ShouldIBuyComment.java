@@ -29,7 +29,8 @@ import org.hibernate.annotations.SQLRestriction;
 /**
  * 살까말까 댓글. 한 살까말까의 댓글은 올린 모든 그룹에서 한 목록으로 보인다.
  * <ul>
- *     <li>parent 가 있으면 답글. 답글에는 다시 답글을 달 수 없다 (1단계).</li>
+ *     <li>parent 가 있으면 답글. 화면 깊이는 1단계라 parent 는 항상 최상위 댓글이다. 답글에 단 답글은 그 답글의
+ *         최상위 댓글을 parent 로 저장하고, 답한 답글의 작성자를 mentionedMember 로 남긴다 (화면에 "@닉네임").</li>
  *     <li>votedType / votedProduct 는 작성 당시 작성자의 투표 스냅샷 (BUY_OR_NOT 은 votedType, CHOICE 는 votedProduct,
  *         투표 전이거나 작성자 본인이면 둘 다 null). 나중에 투표를 바꿔도 이 값은 그대로다.</li>
  *     <li>글(content)과 사진(0~3장) 중 하나는 있어야 한다.</li>
@@ -68,6 +69,11 @@ public class ShouldIBuyComment extends BaseCreatedTimeEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
+
+    /** 답글에 단 답글이면 답한 답글의 작성자 ("@닉네임"). 최상위 댓글 · 최상위 댓글에 단 답글은 null */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "mentioned_member_id")
+    private Member mentionedMember;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 15)
@@ -118,8 +124,24 @@ public class ShouldIBuyComment extends BaseCreatedTimeEntity {
     public static ShouldIBuyComment create(ShouldIBuyPost shouldIBuyPost, ShouldIBuyComment parent, Member member,
                                            String content, CommentVisibility visibility, VoteType votedType,
                                            ShouldIBuyProduct votedProduct, List<String> imageUrls) {
+        return create(shouldIBuyPost, parent, null, member, content, visibility, votedType, votedProduct, imageUrls);
+    }
+
+    /**
+     * 답글에 단 답글까지 포함한 작성.
+     *
+     * @param parent          답글이면 최상위 댓글 (답글에 단 답글이면 그 답글의 부모), 아니면 null
+     * @param mentionedMember 답글에 단 답글이면 답한 답글의 작성자, 아니면 null (parent 가 있어야 한다)
+     */
+    public static ShouldIBuyComment create(ShouldIBuyPost shouldIBuyPost, ShouldIBuyComment parent,
+                                           Member mentionedMember, Member member, String content,
+                                           CommentVisibility visibility, VoteType votedType,
+                                           ShouldIBuyProduct votedProduct, List<String> imageUrls) {
         Objects.requireNonNull(visibility, "댓글 공개범위는 필수입니다.");
         validateParent(shouldIBuyPost, parent);
+        if (mentionedMember != null && parent == null) {
+            throw new IllegalArgumentException("답글에만 멘션을 남길 수 있어요.");
+        }
         validateVoteSnapshot(shouldIBuyPost, votedType, votedProduct);
         List<String> urls = imageUrls == null ? List.of() : imageUrls;
         String normalized = (content == null || content.isBlank()) ? null : content;
@@ -127,6 +149,7 @@ public class ShouldIBuyComment extends BaseCreatedTimeEntity {
 
         ShouldIBuyComment comment = new ShouldIBuyComment(shouldIBuyPost, parent, member, visibility, normalized,
                 votedType, votedProduct);
+        comment.mentionedMember = mentionedMember;
         for (int i = 0; i < urls.size(); i++) {
             comment.images.add(new ShouldIBuyCommentImage(comment, urls.get(i), i));
         }
@@ -154,7 +177,7 @@ public class ShouldIBuyComment extends BaseCreatedTimeEntity {
             throw new IllegalArgumentException("같은 살까말까의 댓글에만 답글을 달 수 있어요.");
         }
         if (parent.isReply()) {
-            throw new IllegalArgumentException("답글에는 답글을 달 수 없어요.");
+            throw new IllegalArgumentException("답글의 부모는 최상위 댓글이어야 해요.");
         }
     }
 
