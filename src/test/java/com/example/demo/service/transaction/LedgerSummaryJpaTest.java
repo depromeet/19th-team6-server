@@ -2,6 +2,7 @@ package com.example.demo.service.transaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.example.demo.dto.transaction.CategoryCreateRequest;
 import com.example.demo.dto.transaction.CategoryListResponse;
@@ -327,6 +328,21 @@ class LedgerSummaryJpaTest {
                 .extracting("errorCode").isEqualTo(TransactionErrorCode.FAVORITE_LIMIT_EXCEEDED);
         assertThat(favoriteService.getFavorites(memberId).favorites()).extracting(FavoriteResponse::content)
                 .startsWith("학식0", "학식1").hasSize(14);
+    }
+
+    @Test
+    void 즐겨찾기를_수정하면_DB에_반영되고_순서는_그대로다() {
+        FavoriteResponse first = favoriteService.add(memberId, new FavoriteCreateRequest(null, foodId, "학식", 5500));
+        favoriteService.add(memberId, new FavoriteCreateRequest(null, foodId, "편의점", 3000));
+
+        FavoriteResponse updated = favoriteService.update(memberId, first.id(),
+                new FavoriteCreateRequest(null, cafeId, "아아", 4500));
+
+        assertThat(updated.categoryName()).isEqualTo("카페");
+        assertThat(favoriteService.getFavorites(memberId).favorites())
+                .extracting(FavoriteResponse::id, FavoriteResponse::categoryId, FavoriteResponse::content,
+                        FavoriteResponse::amount)
+                .first().isEqualTo(tuple(first.id(), cafeId, "아아", 4500));
     }
 
     @Test
