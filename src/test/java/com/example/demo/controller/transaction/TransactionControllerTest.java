@@ -75,7 +75,7 @@ class TransactionControllerTest {
     @Test
     void 등록하면_토큰의_memberId로_서비스를_호출한다() throws Exception {
         given(transactionService.create(eq(MEMBER_ID), any(TransactionRequest.class))).willReturn(
-                new TransactionResponse(100L, TransactionType.EXPENSE, 1L, "식비", "food", "편의점", 3000, DEC_18, List.of()));
+                new TransactionResponse(100L, TransactionType.EXPENSE, 1L, "식비", "food", true, "편의점", 3000, DEC_18, List.of()));
 
         mockMvc.perform(auth(post("/api/v1/transactions")).content(VALID_BODY))
                 .andExpect(status().isOk())
@@ -189,7 +189,7 @@ class TransactionControllerTest {
     @Test
     void 즐겨찾기로_거래_내역_기록() throws Exception {
         given(favoriteService.record(MEMBER_ID, 50L)).willReturn(
-                new TransactionResponse(200L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500, DEC_18, List.of()));
+                new TransactionResponse(200L, TransactionType.EXPENSE, 1L, "식비", "food", true, "학식", 5500, DEC_18, List.of()));
 
         mockMvc.perform(auth(post("/api/v1/transactions/from-favorite/50")))
                 .andExpect(status().isOk())

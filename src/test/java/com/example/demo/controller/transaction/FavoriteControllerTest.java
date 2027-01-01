@@ -62,7 +62,7 @@ class FavoriteControllerTest {
     @Test
     void 목록() throws Exception {
         given(favoriteService.getFavorites(MEMBER_ID)).willReturn(new FavoriteListResponse(1, 14, List.of(
-                new FavoriteResponse(50L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500))));
+                new FavoriteResponse(50L, TransactionType.EXPENSE, 1L, "식비", "food", true, "학식", 5500))));
 
         mockMvc.perform(auth(get("/api/v1/favorites")))
                 .andExpect(status().isOk())
@@ -74,7 +74,7 @@ class FavoriteControllerTest {
     @Test
     void 기존_내역에서_추가() throws Exception {
         given(favoriteService.add(eq(MEMBER_ID), any())).willReturn(
-                new FavoriteResponse(50L, TransactionType.EXPENSE, 1L, "식비", "food", "학식", 5500));
+                new FavoriteResponse(50L, TransactionType.EXPENSE, 1L, "식비", "food", true, "학식", 5500));
 
         mockMvc.perform(auth(post("/api/v1/favorites")).content("{\"transactionId\":100}"))
                 .andExpect(status().isOk())
