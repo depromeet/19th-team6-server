@@ -6,6 +6,7 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyResultBannerResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyUpdateRequest;
 import com.example.demo.dto.shouldibuy.VoteRequest;
@@ -51,6 +52,13 @@ public interface ShouldIBuyApi {
 
     @Operation(summary = "결정 대기 목록", description = "마감 시간이 지났는데 아직 결정하지 않은 내 글입니다 (마감이 오래된 순).")
     ApiResponse<List<ShouldIBuySummaryResponse>> getPendingDecisions(Long memberId);
+
+    @Operation(summary = "홈 결과 배너", description = """
+            투표는 마감됐는데 결정(샀어요 / 안 샀어요)을 아직 안 남긴 내 글입니다. 최근 마감순, 최대 4개.
+            배너 문구 "{title} 어떤 걸로 결정했나요?" 용이며, "새 고민 올리기" 배너는 앱이 붙입니다.
+            결정하거나 삭제한 글은 바로 빠집니다. 그룹 탭 · 내 고민 탭 모두 같은 목록입니다.
+            """)
+    ApiResponse<List<ShouldIBuyResultBannerResponse>> getResultBanners(Long memberId);
 
     @Operation(summary = "살까말까 상세", description = """
             공유 그룹은 글이 올라온 그룹 중 작성자와 내가 함께 속한 그룹만 보여 줍니다.

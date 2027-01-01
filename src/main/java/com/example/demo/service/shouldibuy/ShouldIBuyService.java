@@ -12,6 +12,7 @@ import com.example.demo.dto.community.CommunityFeedItemType;
 import com.example.demo.dto.shouldibuy.ShouldIBuyGroupResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyResultBannerResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductUpdateRequest;
@@ -83,6 +84,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShouldIBuyService {
 
     public static final int MAX_PAGE_SIZE = 50;
+
+    /** 홈 결과 배너 최대 개수 */
+    public static final int MAX_RESULT_BANNERS = 4;
 
     private final ShouldIBuyPostRepository postRepository;
     private final ShouldIBuyProductRepository productRepository;
@@ -169,6 +173,18 @@ public class ShouldIBuyService {
         LocalDateTime now = now();
         return assembler.toSummaries(postRepository.findPendingDecisions(memberId, ShouldIBuyStatus.OPEN, now),
                 memberId, now);
+    }
+
+    /**
+     * 홈 결과 배너: 투표는 마감됐는데 결정(샀어요 / 안 샀어요)을 아직 안 남긴 내 글, 최근 마감순 최대 {@link #MAX_RESULT_BANNERS}개.
+     * 결정하거나 삭제하면 바로 빠진다. "새 고민 올리기" 배너는 앱이 붙인다. 그룹 탭 · 내 고민 탭이 같은 목록을 쓴다.
+     */
+    @Transactional(readOnly = true)
+    public List<ShouldIBuyResultBannerResponse> getResultBanners(Long memberId) {
+        return postRepository.findRecentPendingDecisions(memberId, ShouldIBuyStatus.OPEN, now(),
+                        PageRequest.of(0, MAX_RESULT_BANNERS)).stream()
+                .map(ShouldIBuyResultBannerResponse::from)
+                .toList();
     }
 
     /** 커뮤니티에서 보는 사람에게는 작성자를 커뮤니티 닉네임으로 보여 주고 공유 그룹은 비운다. */

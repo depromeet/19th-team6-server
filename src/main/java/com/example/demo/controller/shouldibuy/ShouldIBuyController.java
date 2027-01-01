@@ -6,6 +6,7 @@ import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyHistoryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
+import com.example.demo.dto.shouldibuy.ShouldIBuyResultBannerResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuySummaryResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyUpdateRequest;
 import com.example.demo.dto.shouldibuy.VoteRequest;
@@ -50,6 +51,12 @@ public class ShouldIBuyController implements ShouldIBuyApi {
     @Override
     public ApiResponse<List<ShouldIBuySummaryResponse>> getPendingDecisions(@LoginMember Long memberId) {
         return ApiResponse.success(shouldIBuyService.getPendingDecisions(memberId));
+    }
+
+    @GetMapping("/should-i-buys/result-banners")
+    @Override
+    public ApiResponse<List<ShouldIBuyResultBannerResponse>> getResultBanners(@LoginMember Long memberId) {
+        return ApiResponse.success(shouldIBuyService.getResultBanners(memberId));
     }
 
     @GetMapping("/should-i-buys/{shouldIBuyId}")

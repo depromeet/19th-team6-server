@@ -9,6 +9,7 @@ import com.example.demo.dto.shouldibuy.GroupShouldIBuyFilter;
 import com.example.demo.dto.shouldibuy.ShouldIBuyCreateRequest;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDetailResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyDuration;
+import com.example.demo.dto.shouldibuy.ShouldIBuyResultBannerResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyGroupResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyListResponse;
 import com.example.demo.dto.shouldibuy.ShouldIBuyProductRequest;
@@ -366,6 +367,62 @@ class ShouldIBuyServiceJpaTest {
                 .containsExactly(postId);
         assertThat(service.getList(friendId).groupItems()).isEmpty();
         assertThat(service.getList(authorId).mineCount()).isZero();
+    }
+
+    // ---- 홈 결과 배너 ----
+
+    @Test
+    void 결과_배너는_투표가_마감되고_결정하지_않은_내_글만_최근_마감순() {
+        Long first = createBuyOrNot(List.of(groupA), ShouldIBuyDuration.H6);          // NOW+6h 마감
+        clock.advance(Duration.ofHours(1));
+        Long second = createChoice(List.of(groupA)).shouldIBuy().id();                // NOW+1h+24h 마감
+        Long third = createBuyOrNot(List.of(groupA), ShouldIBuyDuration.H12);         // NOW+1h+12h 마감
+        Long voting = createBuyOrNot(List.of(groupA), ShouldIBuyDuration.THREE_DAYS);
+        service.create(friendId, new ShouldIBuyCreateRequest(ShouldIBuyType.BUY_OR_NOT, "남의 글", null,
+                List.of(product(null, 1000, List.of())), List.of(groupA), ShouldIBuyDuration.H6));
+
+        assertThat(service.getResultBanners(authorId)).isEmpty();
+
+        clock.advance(Duration.ofHours(24));   // NOW+25h: first · second · third 마감, voting 진행 중
+        List<ShouldIBuyResultBannerResponse> banners = service.getResultBanners(authorId);
+
+        assertThat(banners).extracting(ShouldIBuyResultBannerResponse::shouldIBuyId)
+                .containsExactly(second, third, first)
+                .doesNotContain(voting);
+        assertThat(banners.get(0).type()).isEqualTo(ShouldIBuyType.CHOICE);
+        assertThat(banners.get(0).title()).isEqualTo("뭐 살까");
+        assertThat(banners.get(0).closedAt()).isEqualTo(NOW.plusHours(25));
+        assertThat(banners.get(2).type()).isEqualTo(ShouldIBuyType.BUY_OR_NOT);
+        assertThat(banners.get(2).closedAt()).isEqualTo(NOW.plusHours(6));
+        assertThat(service.getResultBanners(friendId)).hasSize(1);
+    }
+
+    @Test
+    void 결과_배너는_결정하거나_삭제하면_바로_빠진다() {
+        Long decided = createBuyOrNot(List.of(groupA), ShouldIBuyDuration.H6);
+        Long deleted = createBuyOrNot(List.of(groupA), ShouldIBuyDuration.H6);
+        Long remaining = createBuyOrNot(List.of(groupA), ShouldIBuyDuration.H6);
+        clock.advance(Duration.ofHours(6));
+        assertThat(service.getResultBanners(authorId)).hasSize(3);
+
+        service.decide(decided, authorId, new DecisionRequest(DecisionOutcome.NOT_BOUGHT, null, null));
+        service.delete(deleted, authorId);
+
+        assertThat(service.getResultBanners(authorId)).extracting(ShouldIBuyResultBannerResponse::shouldIBuyId)
+                .containsExactly(remaining);
+    }
+
+    @Test
+    void 결과_배너는_최대_4개() {
+        List<Long> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            ids.add(createBuyOrNot(List.of(groupA), ShouldIBuyDuration.H6));
+            clock.advance(Duration.ofMinutes(10));
+        }
+        clock.advance(Duration.ofHours(6));
+
+        assertThat(service.getResultBanners(authorId)).extracting(ShouldIBuyResultBannerResponse::shouldIBuyId)
+                .containsExactly(ids.get(4), ids.get(3), ids.get(2), ids.get(1));
     }
 
     // ---- 결정 ----
