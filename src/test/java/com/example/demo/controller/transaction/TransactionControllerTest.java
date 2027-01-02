@@ -212,10 +212,11 @@ class TransactionControllerTest {
     @Test
     void 이전_소비내역은_limit_을_생략하면_14개로_조회한다() throws Exception {
         given(transactionService.getRecent(MEMBER_ID, 1L, 14))
-                .willReturn(List.of(new RecentTransactionResponse("학식", 5500, DEC_18)));
+                .willReturn(List.of(new RecentTransactionResponse(42L, "학식", 5500, DEC_18)));
 
         mockMvc.perform(auth(get("/api/v1/transactions/recent")).param("categoryId", "1"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(42))
                 .andExpect(jsonPath("$.data[0].content").value("학식"))
                 .andExpect(jsonPath("$.data[0].amount").value(5500))
                 .andExpect(jsonPath("$.data[0].lastUsedDate").value("2026-12-18"));

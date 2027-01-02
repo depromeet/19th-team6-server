@@ -360,35 +360,36 @@ class LedgerSummaryJpaTest {
     @Test
     void 이전_소비내역은_내용과_금액이_같으면_합치고_마지막으로_쓴_순서로_준다() {
         record(foodId, "학식", 5500, DEC_18);
-        record(foodId, "김밥", 3000, DEC_18);
-        record(foodId, "학식", 5500, DEC_19);
-        record(foodId, "학식", 6000, DEC_18);
-        record(foodId, "편의점", 2000, LocalDate.of(2026, 12, 1));
+        TransactionResponse snack = record(foodId, "김밥", 3000, DEC_18);
+        TransactionResponse lunchAgain = record(foodId, "학식", 5500, DEC_19);
+        TransactionResponse lunchPricier = record(foodId, "학식", 6000, DEC_18);
+        TransactionResponse convenience = record(foodId, "편의점", 2000, LocalDate.of(2026, 12, 1));
         record(cafeId, "아아", 4500, JAN_02);
         TransactionResponse deleted = record(foodId, "삭제됨", 1000, JAN_02);
         transactionService.delete(memberId, deleted.id());
 
         List<RecentTransactionResponse> recent = transactionService.getRecent(memberId, foodId, 14);
 
-        // 같은 날짜(12/18)면 나중에 등록한 것이 먼저
+        // 같은 날짜(12/18)면 나중에 등록한 것이 먼저. id 는 그 (내용, 금액) 중 마지막으로 등록한 내역의 것
         assertThat(recent).containsExactly(
-                new RecentTransactionResponse("학식", 5500, DEC_19),
-                new RecentTransactionResponse("학식", 6000, DEC_18),
-                new RecentTransactionResponse("김밥", 3000, DEC_18),
-                new RecentTransactionResponse("편의점", 2000, LocalDate.of(2026, 12, 1)));
+                new RecentTransactionResponse(lunchAgain.id(), "학식", 5500, DEC_19),
+                new RecentTransactionResponse(lunchPricier.id(), "학식", 6000, DEC_18),
+                new RecentTransactionResponse(snack.id(), "김밥", 3000, DEC_18),
+                new RecentTransactionResponse(convenience.id(), "편의점", 2000, LocalDate.of(2026, 12, 1)));
         assertThat(transactionService.getRecent(memberId, foodId, 2)).extracting(RecentTransactionResponse::amount)
                 .containsExactly(5500, 6000);
     }
 
     @Test
     void 이전_소비내역은_최대_14개이고_limit_은_1에서_14_사이다() {
-        for (int i = 0; i < 16; i++) {
+        TransactionResponse first = record(foodId, "내역0", 1000, DEC_18);
+        for (int i = 1; i < 16; i++) {
             record(foodId, "내역" + i, 1000 + i, DEC_18.minusDays(i));
         }
 
         assertThat(transactionService.getRecent(memberId, foodId, TransactionService.MAX_RECENT_LIMIT))
                 .hasSize(14)
-                .first().isEqualTo(new RecentTransactionResponse("내역0", 1000, DEC_18));
+                .first().isEqualTo(new RecentTransactionResponse(first.id(), "내역0", 1000, DEC_18));
         for (int invalid : new int[]{0, 15}) {
             assertThatThrownBy(() -> transactionService.getRecent(memberId, foodId, invalid))
                     .isInstanceOf(BusinessException.class)
