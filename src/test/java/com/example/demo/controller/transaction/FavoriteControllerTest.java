@@ -114,7 +114,7 @@ class FavoriteControllerTest {
     @Test
     void 수정하면_등록과_같은_형식으로_응답한다() throws Exception {
         given(favoriteService.update(eq(MEMBER_ID), eq(50L), any())).willReturn(
-                new FavoriteResponse(50L, TransactionType.EXPENSE, 2L, "카페", "cafe", "아아", 4500));
+                new FavoriteResponse(50L, TransactionType.EXPENSE, 2L, "카페", "cafe", true, "아아", 4500));
 
         mockMvc.perform(auth(patch("/api/v1/favorites/50")).content("{\"categoryId\":2,\"content\":\"아아\",\"amount\":4500}"))
                 .andExpect(status().isOk())
