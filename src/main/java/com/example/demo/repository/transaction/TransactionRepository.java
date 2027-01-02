@@ -62,10 +62,12 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     /**
      * 이전 소비내역: 한 카테고리의 내 내역을 (내용, 금액) 별로 합쳐 마지막으로 쓴 순서(날짜 → 등록 순)로 준다.
+     * id 는 그 그룹에서 가장 나중에 등록한 내역의 id (같은 날짜면 그게 곧 마지막으로 쓴 내역).
      * 삭제한 내역은 @SQLRestriction 으로 빠진다. 개수는 page 크기로 자른다.
      */
     @Query("""
-            select new com.example.demo.repository.transaction.RecentTransactionRow(t.content, t.amount, max(t.date))
+            select new com.example.demo.repository.transaction.RecentTransactionRow(
+                    max(t.id), t.content, t.amount, max(t.date))
               from Transaction t
              where t.member.id = :memberId and t.category.id = :categoryId
              group by t.content, t.amount

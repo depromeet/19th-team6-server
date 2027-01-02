@@ -6,6 +6,9 @@ import java.time.LocalDate;
 
 /** 내역 추가 화면에서 카테고리를 고르면 칩으로 보여 주는 이전 소비내역 */
 public record RecentTransactionResponse(
+        @Schema(description = "이 (내용, 금액)으로 마지막 기록한 내역의 id", example = "42")
+        Long id,
+
         @Schema(description = "내용", example = "학식")
         String content,
 
@@ -17,6 +20,6 @@ public record RecentTransactionResponse(
 ) {
 
     public static RecentTransactionResponse from(RecentTransactionRow row) {
-        return new RecentTransactionResponse(row.content(), row.amount(), row.lastUsedDate());
+        return new RecentTransactionResponse(row.id(), row.content(), row.amount(), row.lastUsedDate());
     }
 }
