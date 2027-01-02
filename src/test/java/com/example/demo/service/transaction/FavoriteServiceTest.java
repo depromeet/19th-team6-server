@@ -178,7 +178,8 @@ class FavoriteServiceTest {
         FavoriteResponse response = favoriteService.update(MEMBER_ID, 50L,
                 new FavoriteCreateRequest(null, 2L, "아아", 4500));
 
-        assertThat(response).isEqualTo(new FavoriteResponse(50L, TransactionType.EXPENSE, 2L, "카페", "icon", "아아", 4500));
+        assertThat(response).isEqualTo(
+                new FavoriteResponse(50L, TransactionType.EXPENSE, 2L, "카페", "icon", true, "아아", 4500));
         assertThat(favorite.getSortOrder()).isEqualTo(1);
     }
 
