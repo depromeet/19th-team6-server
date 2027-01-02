@@ -47,29 +47,20 @@ public class FavoriteService {
             throw new BusinessException(TransactionErrorCode.FAVORITE_LIMIT_EXCEEDED);
         }
 
-        TransactionCategory category;
-        String content;
-        int amount;
-        if (request.transactionId() != null) {
-            Transaction transaction = transactionService.getOwnTransaction(memberId, request.transactionId());
-            category = transaction.getCategory();
-            content = transaction.getContent();
-            amount = transaction.getAmount();
-        } else {
-            if (request.categoryId() == null || request.amount() == null) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "transactionId 또는 categoryId · content · amount 를 입력해 주세요.");
-            }
-            TransactionService.validateContent(request.content());
-            category = categoryService.getUsableCategory(memberId, request.categoryId());
-            content = request.content();
-            amount = request.amount();
-        }
-
+        FavoriteFields fields = resolveFields(memberId, request);
         Member member = memberRepository.getReferenceById(memberId);
         int sortOrder = favoriteRepository.findMaxSortOrder(memberId) + 1;
         FavoriteTransaction favorite = favoriteRepository.save(
-                FavoriteTransaction.create(member, category, content, amount, sortOrder, currentCount));
+                FavoriteTransaction.create(member, fields.category(), fields.content(), fields.amount(), sortOrder,
+                        currentCount));
+        return FavoriteResponse.from(favorite);
+    }
+
+    /** 등록과 같은 필드 · 검증으로 전체 수정한다 (순서는 그대로). */
+    public FavoriteResponse update(Long memberId, Long favoriteId, FavoriteCreateRequest request) {
+        FavoriteTransaction favorite = getOwnFavorite(memberId, favoriteId);
+        FavoriteFields fields = resolveFields(memberId, request);
+        favorite.update(fields.category(), fields.content(), fields.amount());
         return FavoriteResponse.from(favorite);
     }
 
@@ -84,6 +75,24 @@ public class FavoriteService {
         Transaction transaction = transactionService.record(memberId, category.getType(), category.getId(),
                 favorite.getContent(), favorite.getAmount(), LocalDate.now(clock));
         return TransactionResponse.from(transaction);
+    }
+
+    /** transactionId 가 있으면 그 내역의 카테고리 · 내용 · 금액, 없으면 categoryId · content · amount 로 정한다. */
+    private FavoriteFields resolveFields(Long memberId, FavoriteCreateRequest request) {
+        if (request.transactionId() != null) {
+            Transaction transaction = transactionService.getOwnTransaction(memberId, request.transactionId());
+            return new FavoriteFields(transaction.getCategory(), transaction.getContent(), transaction.getAmount());
+        }
+        if (request.categoryId() == null || request.amount() == null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "transactionId 또는 categoryId · content · amount 를 입력해 주세요.");
+        }
+        TransactionService.validateContent(request.content());
+        TransactionCategory category = categoryService.getUsableCategory(memberId, request.categoryId());
+        return new FavoriteFields(category, request.content(), request.amount());
+    }
+
+    private record FavoriteFields(TransactionCategory category, String content, int amount) {
     }
 
     private FavoriteTransaction getOwnFavorite(Long memberId, Long favoriteId) {

@@ -57,6 +57,17 @@ class ReportControllerTest {
     }
 
     @Test
+    void 새_신고_사유도_받는다() throws Exception {
+        for (ReportReason reason : List.of(ReportReason.SUSPICIOUS_LINK, ReportReason.INAPPROPRIATE_PHOTO,
+                ReportReason.HARASSMENT, ReportReason.HATE)) {
+            mockMvc.perform(auth(post("/api/v1/reports"))
+                            .content("{\"targetType\":\"COMMUNITY_POST\",\"targetId\":1,\"reason\":\"" + reason + "\"}"))
+                    .andExpect(status().isOk());
+            verify(reportService).report(MEMBER_ID, new ReportRequest(ReportTargetType.COMMUNITY_POST, 1L, reason));
+        }
+    }
+
+    @Test
     void 요청_검증() throws Exception {
         for (String body : List.of(
                 "{\"targetId\":1,\"reason\":\"AD\"}",

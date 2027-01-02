@@ -286,6 +286,19 @@ class CommunityCommentReportJpaTest {
     }
 
     @Test
+    void 새_신고_사유로도_신고하고_저장된다() {
+        List<ReportReason> newReasons = List.of(ReportReason.SUSPICIOUS_LINK, ReportReason.INAPPROPRIATE_PHOTO,
+                ReportReason.HARASSMENT, ReportReason.HATE);
+        for (ReportReason reason : newReasons) {
+            Long reporter = newMember("reason-" + reason, "신고자" + newReasons.indexOf(reason));
+            reportService.report(reporter, new ReportRequest(ReportTargetType.COMMUNITY_POST, postId, reason));
+        }
+
+        assertThat(jdbcTemplate.queryForList("select reason from report order by id", String.class))
+                .containsExactly("SUSPICIOUS_LINK", "INAPPROPRIATE_PHOTO", "HARASSMENT", "HATE");
+    }
+
+    @Test
     void 없거나_삭제된_대상은_404() {
         Long comment = write(viewerId, "댓글", null).id();
         commentService.delete(postId, comment, viewerId);

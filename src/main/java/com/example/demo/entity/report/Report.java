@@ -50,8 +50,9 @@ public class Report extends BaseCreatedTimeEntity {
     @Column(name = "target_id", nullable = false)
     private Long targetId;
 
+    /** INAPPROPRIATE_PHOTO(19자) 가 들어가도록 target_type 과 같은 25 */
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 15)
+    @Column(nullable = false, length = 25)
     private ReportReason reason;
 
     private Report(Member reporter, ReportTargetType targetType, Long targetId, ReportReason reason) {

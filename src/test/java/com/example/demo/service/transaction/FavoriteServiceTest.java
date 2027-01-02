@@ -168,6 +168,72 @@ class FavoriteServiceTest {
         assertError(() -> favoriteService.delete(MEMBER_ID, 999L), TransactionErrorCode.FAVORITE_NOT_FOUND);
     }
 
+    @Test
+    void 직접_수정하면_카테고리_내용_금액을_바꾸고_순서는_그대로다() {
+        FavoriteTransaction favorite = favorite(50L, me, food);
+        TransactionCategory cafe = defaultCategory(2L, "카페", TransactionType.EXPENSE);
+        given(favoriteRepository.findById(50L)).willReturn(Optional.of(favorite));
+        given(categoryService.getUsableCategory(MEMBER_ID, 2L)).willReturn(cafe);
+
+        FavoriteResponse response = favoriteService.update(MEMBER_ID, 50L,
+                new FavoriteCreateRequest(null, 2L, "아아", 4500));
+
+        assertThat(response).isEqualTo(new FavoriteResponse(50L, TransactionType.EXPENSE, 2L, "카페", "icon", "아아", 4500));
+        assertThat(favorite.getSortOrder()).isEqualTo(1);
+    }
+
+    @Test
+    void 기존_내역으로_수정하면_그_내역의_카테고리_내용_금액을_쓴다() {
+        FavoriteTransaction favorite = favorite(50L, me, food);
+        given(favoriteRepository.findById(50L)).willReturn(Optional.of(favorite));
+        given(transactionService.getOwnTransaction(MEMBER_ID, 100L))
+                .willReturn(transaction(100L, me, food, 3000, LocalDate.of(2026, 12, 1)));
+
+        FavoriteResponse response = favoriteService.update(MEMBER_ID, 50L,
+                new FavoriteCreateRequest(100L, null, null, null));
+
+        assertThat(response.content()).isEqualTo("내역");
+        assertThat(response.amount()).isEqualTo(3000);
+    }
+
+    @Test
+    void 수정도_등록과_같이_검증한다() {
+        FavoriteTransaction favorite = favorite(50L, me, food);
+        given(favoriteRepository.findById(50L)).willReturn(Optional.of(favorite));
+        given(categoryService.getUsableCategory(MEMBER_ID, 30L))
+                .willThrow(new BusinessException(TransactionErrorCode.CATEGORY_ACCESS_DENIED));
+        given(transactionService.getOwnTransaction(MEMBER_ID, 100L))
+                .willThrow(new BusinessException(TransactionErrorCode.TRANSACTION_ACCESS_DENIED));
+
+        assertError(() -> favoriteService.update(MEMBER_ID, 50L, new FavoriteCreateRequest(null, 1L, "학식", null)),
+                CommonErrorCode.INVALID_INPUT_VALUE);
+        assertError(() -> favoriteService.update(MEMBER_ID, 50L, new FavoriteCreateRequest(null, null, "학식", 5500)),
+                CommonErrorCode.INVALID_INPUT_VALUE);
+        assertError(() -> favoriteService.update(MEMBER_ID, 50L, new FavoriteCreateRequest(null, 1L, " ", 5500)),
+                CommonErrorCode.INVALID_INPUT_VALUE);
+        assertError(() -> favoriteService.update(MEMBER_ID, 50L, new FavoriteCreateRequest(null, 30L, "남의것", 1000)),
+                TransactionErrorCode.CATEGORY_ACCESS_DENIED);
+        assertError(() -> favoriteService.update(MEMBER_ID, 50L, new FavoriteCreateRequest(100L, null, null, null)),
+                TransactionErrorCode.TRANSACTION_ACCESS_DENIED);
+        assertThat(favorite.getContent()).isEqualTo("학식");
+        assertThat(favorite.getAmount()).isEqualTo(5500);
+    }
+
+    @Test
+    void 다른_회원의_즐겨찾기를_수정하면_403_없으면_404() {
+        TransactionCategory othersCategory = customCategory(30L, other, "남의것", TransactionType.EXPENSE);
+        FavoriteTransaction others = favorite(50L, other, othersCategory);
+        given(favoriteRepository.findById(50L)).willReturn(Optional.of(others));
+        given(favoriteRepository.findById(999L)).willReturn(Optional.empty());
+        given(categoryService.getUsableCategory(MEMBER_ID, 1L)).willReturn(food);
+
+        assertError(() -> favoriteService.update(MEMBER_ID, 50L, new FavoriteCreateRequest(null, 1L, "바꿈", 1000)),
+                TransactionErrorCode.FAVORITE_ACCESS_DENIED);
+        assertError(() -> favoriteService.update(MEMBER_ID, 999L, new FavoriteCreateRequest(null, 1L, "바꿈", 1000)),
+                TransactionErrorCode.FAVORITE_NOT_FOUND);
+        assertThat(others.getContent()).isEqualTo("학식");
+    }
+
     private FavoriteTransaction favorite(long id, Member owner, TransactionCategory category) {
         FavoriteTransaction favorite = FavoriteTransaction.create(owner, category, "학식", 5500, 1, 0);
         ReflectionTestUtils.setField(favorite, "id", id);

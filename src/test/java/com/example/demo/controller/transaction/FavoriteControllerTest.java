@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -106,6 +107,37 @@ class FavoriteControllerTest {
                 .given(favoriteService).delete(MEMBER_ID, 50L);
 
         mockMvc.perform(auth(delete("/api/v1/favorites/50")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("T008"));
+    }
+
+    @Test
+    void 수정하면_등록과_같은_형식으로_응답한다() throws Exception {
+        given(favoriteService.update(eq(MEMBER_ID), eq(50L), any())).willReturn(
+                new FavoriteResponse(50L, TransactionType.EXPENSE, 2L, "카페", "cafe", "아아", 4500));
+
+        mockMvc.perform(auth(patch("/api/v1/favorites/50")).content("{\"categoryId\":2,\"content\":\"아아\",\"amount\":4500}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(50))
+                .andExpect(jsonPath("$.data.categoryName").value("카페"))
+                .andExpect(jsonPath("$.data.amount").value(4500));
+        verify(favoriteService).update(MEMBER_ID, 50L, new FavoriteCreateRequest(null, 2L, "아아", 4500));
+    }
+
+    @Test
+    void 수정도_금액이_범위를_벗어나면_400() throws Exception {
+        mockMvc.perform(auth(patch("/api/v1/favorites/50")).content("{\"categoryId\":1,\"content\":\"학식\",\"amount\":100000000}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+        verifyNoInteractions(favoriteService);
+    }
+
+    @Test
+    void 다른_회원의_즐겨찾기_수정은_403_T008() throws Exception {
+        given(favoriteService.update(eq(MEMBER_ID), eq(50L), any()))
+                .willThrow(new BusinessException(TransactionErrorCode.FAVORITE_ACCESS_DENIED));
+
+        mockMvc.perform(auth(patch("/api/v1/favorites/50")).content("{\"categoryId\":1,\"content\":\"학식\",\"amount\":5500}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("T008"));
     }

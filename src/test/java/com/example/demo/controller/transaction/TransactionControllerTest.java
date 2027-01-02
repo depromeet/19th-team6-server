@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.demo.dto.transaction.MonthlyTransactionsResponse;
+import com.example.demo.dto.transaction.RecentTransactionResponse;
 import com.example.demo.dto.transaction.TransactionRequest;
 import com.example.demo.dto.transaction.TransactionResponse;
 import com.example.demo.entity.transaction.TransactionType;
@@ -206,6 +207,34 @@ class TransactionControllerTest {
         mockMvc.perform(auth(post("/api/v1/transactions/from-favorite/50")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("T008"));
+    }
+
+    @Test
+    void 이전_소비내역은_limit_을_생략하면_14개로_조회한다() throws Exception {
+        given(transactionService.getRecent(MEMBER_ID, 1L, 14))
+                .willReturn(List.of(new RecentTransactionResponse("학식", 5500, DEC_18)));
+
+        mockMvc.perform(auth(get("/api/v1/transactions/recent")).param("categoryId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].content").value("학식"))
+                .andExpect(jsonPath("$.data[0].amount").value(5500))
+                .andExpect(jsonPath("$.data[0].lastUsedDate").value("2026-12-18"));
+
+        mockMvc.perform(auth(get("/api/v1/transactions/recent")).param("categoryId", "1").param("limit", "3"))
+                .andExpect(status().isOk());
+        verify(transactionService).getRecent(MEMBER_ID, 1L, 3);
+    }
+
+    @Test
+    void 이전_소비내역은_categoryId_가_없으면_400_남의_카테고리면_403() throws Exception {
+        mockMvc.perform(auth(get("/api/v1/transactions/recent")))
+                .andExpect(status().isBadRequest());
+
+        given(transactionService.getRecent(MEMBER_ID, 2L, 14))
+                .willThrow(new BusinessException(TransactionErrorCode.CATEGORY_ACCESS_DENIED));
+        mockMvc.perform(auth(get("/api/v1/transactions/recent")).param("categoryId", "2"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("T004"));
     }
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder builder) {
